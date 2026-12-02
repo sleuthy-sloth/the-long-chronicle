@@ -51,6 +51,7 @@ export function remapChronicleAsNew(data: ChronicleData): RemappedChronicle {
     { table: 'memories', rows: clone.memories },
     { table: 'memoryVersions', rows: clone.memoryVersions },
     { table: 'experiences', rows: clone.experiences ?? [] },
+    { table: 'marks', rows: clone.marks ?? [] },
     { table: 'journalEntries', rows: clone.journal },
     { table: 'drafts', rows: clone.drafts },
     { table: 'timelineEvents', rows: clone.timeline },

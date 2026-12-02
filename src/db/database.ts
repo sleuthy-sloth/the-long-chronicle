@@ -35,6 +35,7 @@ import {
   appSettingsSchema,
   characterStateChangeSchema,
   chronicleSchema,
+  markSchema,
   resourceSchema,
   skillSchema,
 } from './validation'
@@ -54,6 +55,7 @@ import type {
   Experience,
   JournalEntry,
   JournalEntryDraft,
+  Mark,
   Memory,
   MemoryVersion,
   Person,
@@ -70,7 +72,7 @@ import type {
 import { newId, nowIso } from './types'
 
 export const DB_NAME = 'long-chronicle'
-export const DB_VERSION = 3
+export const DB_VERSION = 4
 /** The single settings row id. */
 export const SETTINGS_ID = 'settings'
 
@@ -104,6 +106,7 @@ export class ChronicleDB extends Dexie {
   characterSnapshots!: Table<CharacterSnapshot, string>
   attachments!: Table<Attachment, string>
   experiences!: Table<Experience, string>
+  marks!: Table<Mark, string>
   settings!: Table<AppSettings, string>
 
   constructor() {
@@ -226,6 +229,33 @@ export class ChronicleDB extends Dexie {
           await tx.table('experiences').bulkPut(toInsert)
         }
       })
+    // v4: new table `marks`. Nothing is rewritten — a v3 chronicle simply has
+    // no marks yet, and no existing row changes shape.
+    this.version(4).stores({
+      chronicles: 'id, chronicleId, status, updatedAt',
+      skills: 'id, chronicleId, name, updatedAt',
+      resources: 'id, chronicleId, name, updatedAt',
+      characterStateChanges: 'id, chronicleId, journalEntryId, kind, recordId, createdAt',
+      memories: 'id, chronicleId, code, status, updatedAt',
+      memoryVersions: 'id, chronicleId, memoryId, version, createdAt',
+      journalEntries: 'id, chronicleId, number, pinned, draft, updatedAt',
+      journalEntryDrafts: 'id, chronicleId, entryId, updatedAt',
+      timelineEvents: 'id, chronicleId, type, sourceId, createdAt',
+      people: 'id, chronicleId, name, updatedAt',
+      relationships: 'id, chronicleId, personId, createdAt',
+      places: 'id, chronicleId, name, updatedAt',
+      storyThreads: 'id, chronicleId, status, updatedAt',
+      recaps: 'id, chronicleId, createdAt',
+      diceRolls: 'id, chronicleId, createdAt',
+      promptNotes: 'id, chronicleId, journalEntryId, createdAt',
+      quickNotes: 'id, chronicleId, createdAt',
+      endings: 'id, chronicleId, createdAt',
+      characterSnapshots: 'id, chronicleId, createdAt',
+      attachments: 'id, chronicleId, recordType, recordId, createdAt',
+      experiences: 'id, chronicleId, memoryId, order, createdAt',
+      marks: 'id, chronicleId, name, createdAt',
+      settings: 'id',
+    })
   }
 }
 
@@ -377,6 +407,8 @@ export async function duplicateChronicle(id: string): Promise<Chronicle> {
     stateChanges: await byChronicle(db.characterStateChanges),
     memories: await byChronicle(db.memories),
     memoryVersions: await byChronicle(db.memoryVersions),
+    experiences: await byChronicle(db.experiences),
+    marks: await byChronicle(db.marks),
     journal: await byChronicle(db.journalEntries),
     drafts: await byChronicle(db.journalEntryDrafts),
     timeline: await byChronicle(db.timelineEvents),
@@ -538,6 +570,88 @@ export async function addSkill(chronicleId: string, input: NewSkillInput): Promi
 }
 
 const SKILL_FIELDS = ['name', 'description', 'value', 'notes'] as const
+
+/**
+ * Spend a skill: prompts let a vampire call on a skill once. The skill stays
+ * on the sheet, struck through, until the player restores it explicitly.
+ */
+export async function setSkillUsed(id: string, used: boolean, note?: string): Promise<Skill> {
+  const existing = await db.skills.get(id)
+  if (!existing) throw new Error(`Skill not found: ${id}`)
+  const now = nowIso()
+  const next = skillSchema.parse({
+    ...existing,
+    used,
+    usedAt: used ? now : null,
+    updatedAt: now,
+  })
+  await db.transaction('rw', [db.skills, db.characterStateChanges], async () => {
+    await db.skills.put(next)
+    await writeStateChange(next.chronicleId, {
+      kind: 'skill',
+      recordId: next.id,
+      field: 'used',
+      oldValue: existing.used ? 'true' : 'false',
+      newValue: used ? 'true' : 'false',
+      note: note?.trim() || (used ? `Skill spent: ${next.name}` : `Skill restored: ${next.name}`),
+    })
+  })
+  return next
+}
+
+export interface NewMarkInput {
+  name: string
+  description?: string
+  takenEra?: string
+  cause?: string
+  notes?: string
+}
+
+export async function listMarks(chronicleId: string): Promise<Mark[]> {
+  const rows = await db.marks.where('chronicleId').equals(chronicleId).toArray()
+  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+}
+
+export async function addMark(chronicleId: string, input: NewMarkInput): Promise<Mark> {
+  const now = nowIso()
+  const mark = markSchema.parse({
+    id: newId(),
+    chronicleId,
+    createdAt: now,
+    updatedAt: now,
+    name: input.name.trim(),
+    description: input.description?.trim() || undefined,
+    takenEra: input.takenEra?.trim() || undefined,
+    cause: input.cause?.trim() || undefined,
+    notes: input.notes?.trim() || undefined,
+  })
+  await db.transaction('rw', [db.marks, db.characterStateChanges], async () => {
+    await db.marks.put(mark)
+    await writeStateChange(chronicleId, {
+      kind: 'trait',
+      recordId: mark.id,
+      field: 'created',
+      newValue: mark.name,
+      note: `Mark taken: ${mark.name}`,
+    })
+  })
+  return mark
+}
+
+export async function deleteMark(id: string): Promise<void> {
+  const existing = await db.marks.get(id)
+  if (!existing) return
+  await db.transaction('rw', [db.marks, db.characterStateChanges], async () => {
+    await db.marks.delete(id)
+    await writeStateChange(existing.chronicleId, {
+      kind: 'trait',
+      recordId: id,
+      field: 'deleted',
+      oldValue: existing.name,
+      note: `Mark removed: ${existing.name}`,
+    })
+  })
+}
 
 export async function updateSkill(id: string, patch: Partial<Skill>): Promise<Skill> {
   const existing = await db.skills.get(id)

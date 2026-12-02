@@ -22,6 +22,7 @@ import type {
   ID,
   JournalEntry,
   JournalEntryDraft,
+  Mark,
   Memory,
   MemoryVersion,
   Person,
@@ -62,6 +63,7 @@ export const TABLE_NAMES = [
   'memories',
   'memoryVersions',
   'experiences',
+  'marks',
   'journalEntries',
   'drafts',
   'timelineEvents',
@@ -103,6 +105,7 @@ export interface ChronicleData {
   memories: Memory[]
   memoryVersions: MemoryVersion[]
   experiences: Experience[]
+  marks: Mark[]
   journal: JournalEntry[]
   drafts: JournalEntryDraft[]
   timeline: TimelineEvent[]
@@ -175,6 +178,7 @@ export async function collectChronicleData(
     memories,
     memoryVersions,
     experiences,
+    marks,
     journal,
     drafts,
     timeline,
@@ -195,6 +199,7 @@ export async function collectChronicleData(
     table<Memory>(db, 'memories'),
     table<MemoryVersion>(db, 'memoryVersions'),
     table<Experience>(db, 'experiences'),
+    table<Mark>(db, 'marks'),
     table<JournalEntry>(db, 'journalEntries'),
     table<JournalEntryDraft>(db, 'drafts'),
     table<TimelineEvent>(db, 'timelineEvents'),
@@ -217,6 +222,7 @@ export async function collectChronicleData(
     memories: forChronicle(memories, chronicleId),
     memoryVersions: forChronicle(memoryVersions, chronicleId),
     experiences: forChronicle(experiences, chronicleId).sort((a, b) => a.order - b.order),
+    marks: forChronicle(marks, chronicleId),
     journal: forChronicle(journal, chronicleId).sort((a, b) => a.number - b.number),
     drafts: forChronicle(drafts, chronicleId),
     timeline: forChronicle(timeline, chronicleId),
@@ -381,6 +387,7 @@ export async function exportCharacterSheet(db: ChronicleDbLike, chronicleId: ID)
     chronicle: data.chronicle,
     skills: data.skills,
     resources: data.resources,
+    marks: data.marks,
     stateChanges: data.stateChanges,
   }
 }

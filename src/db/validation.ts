@@ -20,6 +20,7 @@ import type {
   Experience,
   JournalEntry,
   JournalEntryDraft,
+  Mark,
   Memory,
   MemoryVersion,
   Person,
@@ -87,6 +88,12 @@ export const skillSchema = baseSchema.extend({
   description: optText,
   value: optText,
   notes: optText,
+  memoryId: z.string().nullable().optional(),
+  struck: z.boolean().optional(),
+  struckReason: optText,
+  /** Spent in play: a checked skill is struck through until restored. */
+  used: z.boolean().optional(),
+  usedAt: z.string().datetime({ offset: true }).nullable().optional(),
 }) satisfies z.ZodType<Skill>
 
 export const resourceSchema = baseSchema.extend({
@@ -94,6 +101,9 @@ export const resourceSchema = baseSchema.extend({
   description: optText,
   quantity: optText,
   notes: optText,
+  memoryId: z.string().nullable().optional(),
+  struck: z.boolean().optional(),
+  struckReason: optText,
 }) satisfies z.ZodType<Resource>
 
 export const characterStateChangeSchema = baseSchema.extend({
@@ -121,7 +131,15 @@ export const memorySchema = baseSchema.extend({
   lastReviewedAt: z.string().datetime({ offset: true }).nullable().optional(),
 }) satisfies z.ZodType<Memory>
 
-/** One experience inside a memory. Striking preserves the text. */
+/** A mark is permanent: taken once, never spent, never struck out. */
+export const markSchema = baseSchema.extend({
+  name: z.string().min(1),
+  description: optText,
+  takenEra: optText,
+  cause: optText,
+  notes: optText,
+}) satisfies z.ZodType<Mark>
+
 export const experienceSchema = baseSchema.extend({
   memoryId: id,
   text: z.string(),

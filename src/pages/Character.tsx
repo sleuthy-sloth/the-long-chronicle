@@ -12,21 +12,25 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
+  addMark,
   addResource,
   addSkill,
   addStateEntry,
   db,
+  deleteMark,
   deleteResource,
   deleteSkill,
   deleteStateChange,
+  listMarks,
   listResources,
   listSkills,
   listStateChanges,
+  setSkillUsed,
   updateChronicle,
   updateResource,
   updateSkill,
 } from '../db/database'
-import type { CharacterStateChange, JournalEntry, Resource, Skill } from '../db/types'
+import type { CharacterStateChange, JournalEntry, Mark, Resource, Skill } from '../db/types'
 import { useAppStore, useAutosave } from '../state/store'
 import { Badge, Button, ConfirmDialog, EmptyState, Field, Input, Modal, Select, Textarea } from '../components/ui'
 import { formatRelativeTime } from '../lib/utils'
@@ -89,6 +93,64 @@ function SkillForm({
   )
 }
 
+function MarkForm({
+  onSave,
+  onCancel,
+}: {
+  onSave: (input: { name: string; takenEra?: string; cause?: string; description?: string; notes?: string }) => Promise<void>
+  onCancel: () => void
+}) {
+  const [name, setName] = useState('')
+  const [takenEra, setTakenEra] = useState('')
+  const [cause, setCause] = useState('')
+  const [description, setDescription] = useState('')
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault()
+        if (!name.trim()) {
+          setError('A name is required.')
+          return
+        }
+        void onSave({
+          name,
+          takenEra: takenEra || undefined,
+          cause: cause || undefined,
+          description: description || undefined,
+          notes: notes || undefined,
+        })
+          .then(onCancel)
+          .catch((err) => setError(err instanceof Error ? err.message : 'Could not save.'))
+      }}
+    >
+      <Field label="Mark" error={error}>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. A throat that never healed" required />
+      </Field>
+      <Field label="Era taken (optional)" hint="When the wound was earned.">
+        <Input value={takenEra} onChange={(e) => setTakenEra(e.target.value)} placeholder="e.g. winter 1402" />
+      </Field>
+      <Field label="Taken from (optional)" hint="What gave it to her.">
+        <Input value={cause} onChange={(e) => setCause(e.target.value)} placeholder="e.g. The miller’s knife" />
+      </Field>
+      <Field label="Description (optional)">
+        <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={2} />
+      </Field>
+      <Field label="Notes (optional)">
+        <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" type="button" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit">Add mark</Button>
+      </div>
+    </form>
+  )
+}
+
 function ResourceForm({
   initial,
   onSave,
@@ -142,6 +204,7 @@ export default function Character() {
   const refreshChronicles = useAppStore((s) => s.refreshChronicles)
   const [skills, setSkills] = useState<Skill[]>([])
   const [resources, setResources] = useState<Resource[]>([])
+  const [marks, setMarks] = useState<Mark[]>([])
   const [history, setHistory] = useState<CharacterStateChange[]>([])
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -159,9 +222,10 @@ export default function Character() {
 
   const [showSkillForm, setShowSkillForm] = useState(false)
   const [editingSkill, setEditingSkill] = useState<Skill | null>(null)
+  const [showMarkForm, setShowMarkForm] = useState(false)
   const [showResourceForm, setShowResourceForm] = useState(false)
   const [editingResource, setEditingResource] = useState<Resource | null>(null)
-  const [deleting, setDeleting] = useState<{ kind: 'skill' | 'resource' | 'state'; id: string; label: string } | null>(null)
+  const [deleting, setDeleting] = useState<{ kind: 'skill' | 'resource' | 'mark' | 'state'; id: string; label: string } | null>(null)
   const [showTimeJump, setShowTimeJump] = useState(false)
   const navigate = useNavigate()
 
@@ -178,15 +242,17 @@ export default function Character() {
       setLoading(false)
       return
     }
-    const [s, r, h, es, selfDesc] = await Promise.all([
+    const [s, r, m, h, es, selfDesc] = await Promise.all([
       listSkills(chronicleId),
       listResources(chronicleId),
+      listMarks(chronicleId),
       listStateChanges(chronicleId),
       db.journalEntries.where('chronicleId').equals(chronicleId).toArray(),
       db.characterStateChanges.where('chronicleId').equals(chronicleId).filter((c) => c.kind === 'other' && c.field === 'selfDescription').first(),
     ])
     setSkills(s)
     setResources(r)
+    setMarks(m)
     setHistory(h)
     setEntries(es.sort((a, b) => a.number - b.number))
     setSelfDescription(selfDesc?.newValue ?? '')
@@ -378,14 +444,32 @@ export default function Character() {
                 {skills.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-ink/15 bg-parchment-card p-4 dark:border-parchment/15 dark:bg-charcoal-card">
                     <div className="min-w-0">
-                      <p className="font-medium">
+                      <p className={`font-medium ${s.used || s.struck ? 'line-through opacity-60' : ''}`}>
                         {s.name}
                         {s.value && <span className="ml-2 text-sm font-normal text-ink-soft dark:text-parchment/70">— {s.value}</span>}
                       </p>
                       {s.description && <p className="mt-1 text-sm leading-relaxed text-ink-soft dark:text-parchment/80">{s.description}</p>}
                       {s.notes && <p className="mt-1 text-xs italic text-ink-faint dark:text-parchment/60">{s.notes}</p>}
+                      {(s.used || s.struck) && (
+                        <p className="mt-1 text-xs text-oxblood dark:text-gold-light">
+                          {s.struck ? `Lost — ${s.struckReason ?? 'the memory it hung on is gone'}` : 'Spent — restore it when the years give it back'}
+                        </p>
+                      )}
                     </div>
-                    <div className="flex shrink-0 gap-2">
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      {!s.struck && (
+                        <Button
+                          size="sm"
+                          variant={s.used ? 'outline' : 'ghost'}
+                          aria-pressed={Boolean(s.used)}
+                          onClick={async () => {
+                            await setSkillUsed(s.id, !s.used)
+                            await reload()
+                          }}
+                        >
+                          {s.used ? 'Restore' : 'Spend'}
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" onClick={() => setEditingSkill(s)}>
                         Edit
                       </Button>
@@ -431,6 +515,40 @@ export default function Character() {
                         Remove
                       </Button>
                     </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Marks — permanent; the things that should have killed the vampire */}
+          <section aria-labelledby="marks-heading">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 id="marks-heading" className="font-serif text-xl font-semibold">Marks</h2>
+              <Button size="sm" variant="outline" onClick={() => setShowMarkForm(true)}>
+                + Add mark
+              </Button>
+            </div>
+            {marks.length === 0 ? (
+              <EmptyState title="No marks recorded">
+                <p>Marks are the injuries that should have ended her and didn’t — scars, a ruined hand, a throat that never healed. They never fade.</p>
+              </EmptyState>
+            ) : (
+              <ul className="space-y-2">
+                {marks.map((m) => (
+                  <li key={m.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-ink/15 bg-parchment-card p-4 dark:border-parchment/15 dark:bg-charcoal-card">
+                    <div className="min-w-0">
+                      <p className="font-medium">
+                        {m.name}
+                        {m.takenEra && <span className="ml-2 text-sm font-normal text-ink-soft dark:text-parchment/70">— {m.takenEra}</span>}
+                      </p>
+                      {m.description && <p className="mt-1 text-sm leading-relaxed text-ink-soft dark:text-parchment/80">{m.description}</p>}
+                      {m.cause && <p className="mt-1 text-xs italic text-ink-faint dark:text-parchment/60">Taken from: {m.cause}</p>}
+                      {m.notes && <p className="mt-1 text-xs italic text-ink-faint dark:text-parchment/60">{m.notes}</p>}
+                    </div>
+                    <Button size="sm" variant="ghost" onClick={() => setDeleting({ kind: 'mark', id: m.id, label: m.name })}>
+                      Remove
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -568,6 +686,16 @@ export default function Character() {
           />
         )}
       </Modal>
+      <Modal open={showMarkForm} onClose={() => setShowMarkForm(false)} title="Add a mark">
+        <MarkForm
+          onSave={async (input) => {
+            if (!chronicleId) return
+            await addMark(chronicleId, input)
+            await reload()
+          }}
+          onCancel={() => setShowMarkForm(false)}
+        />
+      </Modal>
       <Modal open={showResourceForm} onClose={() => setShowResourceForm(false)} title="Add a resource">
         <ResourceForm
           onSave={async (input) => {
@@ -599,6 +727,7 @@ export default function Character() {
           void (async () => {
             if (d.kind === 'skill') await deleteSkill(d.id)
             else if (d.kind === 'resource') await deleteResource(d.id)
+            else if (d.kind === 'mark') await deleteMark(d.id)
             else await deleteStateChange(d.id)
             await reload()
           })()

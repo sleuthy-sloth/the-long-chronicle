@@ -12,6 +12,8 @@ export interface Chronicle extends Base {
   lastExportAt?: string | null
 }
 export interface Skill extends Base { name: string; description?: string; value?: string; notes?: string; memoryId?: string | null; struck?: boolean; struckReason?: string; used?: boolean; usedAt?: string | null }
+/** A mark is permanent: the wound that should have killed the vampire and didn't. It is never struck out. */
+export interface Mark extends Base { name: string; description?: string; takenEra?: string; cause?: string; notes?: string }
 export interface Resource extends Base { name: string; description?: string; quantity?: string; notes?: string; memoryId?: string | null; struck?: boolean; struckReason?: string }
 export interface CharacterStateChange extends Base {
   kind: 'skill' | 'resource' | 'condition' | 'trait' | 'other'

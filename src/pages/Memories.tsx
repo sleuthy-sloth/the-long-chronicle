@@ -6,6 +6,7 @@ import {
   createMemory,
   filterMemories,
   MEMORY_STATUSES,
+  MEMORY_STATUS_META,
   nextMemoryCode,
   parseTags,
   searchMemories,
@@ -169,6 +170,34 @@ export default function Memories() {
           </p>
         </div>
       )}
+
+      {/* The diary — what has been written down survives, at least until the diary is lost. */}
+      {(() => {
+        const kept = memories.filter((m) => m.keptInDiary)
+        if (kept.length === 0) return null
+        return (
+          <section aria-labelledby="diary-heading" className="mt-4 rounded-lg border border-gold/40 bg-gold/5 p-4 text-sm">
+            <h2 id="diary-heading" className="font-semibold text-ink dark:text-parchment">
+              Kept in the diary
+            </h2>
+            <p className="mt-1 text-ink-soft dark:text-parchment/80">
+              These are set down in writing. They outlive forgetting — unless the diary itself is taken.
+            </p>
+            <ul className="mt-2 space-y-1">
+              {kept.map((m) => (
+                <li key={m.id}>
+                  <Link to={`/memories/${m.id}`} className="text-oxblood underline dark:text-gold-light">
+                    {m.code} — {m.title}
+                  </Link>
+                  <span className="ml-2 text-xs text-ink-faint dark:text-parchment/60">
+                    {MEMORY_STATUS_META[m.status].label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      })()}
 
       {showCreate && (
         <form onSubmit={handleCreate} className="mt-6 rounded-lg border border-gold/40 bg-parchment-card p-5 dark:border-gold/25 dark:bg-charcoal-card">

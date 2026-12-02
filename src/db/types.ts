@@ -14,7 +14,7 @@ export interface Chronicle extends Base {
 export interface Skill extends Base { name: string; description?: string; value?: string; notes?: string; memoryId?: string | null; struck?: boolean; struckReason?: string; used?: boolean; usedAt?: string | null }
 /** A mark is permanent: the wound that should have killed the vampire and didn't. It is never struck out. */
 export interface Mark extends Base { name: string; description?: string; takenEra?: string; cause?: string; notes?: string }
-export interface Resource extends Base { name: string; description?: string; quantity?: string; notes?: string; memoryId?: string | null; struck?: boolean; struckReason?: string }
+export interface Resource extends Base { name: string; description?: string; quantity?: string; notes?: string; memoryId?: string | null; struck?: boolean; struckReason?: string; /** Marks this resource as the vampire's diary (v4). */ isDiary?: boolean }
 export interface CharacterStateChange extends Base {
   kind: 'skill' | 'resource' | 'condition' | 'trait' | 'other'
   recordId?: string; field: string; oldValue?: string; newValue?: string
@@ -24,6 +24,8 @@ export interface Memory extends Base {
   code: string; title: string; text: string; status: MemoryStatus
   tags: string[]; occurredEra?: string; recordedEra?: string
   personIds: string[]; placeIds: string[]; journalEntryIds: string[]; notes?: string
+  /** Copied into the vampire's diary, where it survives even if struck out (v4). */
+  keptInDiary?: boolean
   /** ISO timestamp of the last review in Memory Review Mode; null = never reviewed (v2). */
   lastReviewedAt?: string | null
 }
@@ -87,6 +89,8 @@ export interface Experience extends Base {
   struck: boolean
   struckAt?: string | null
   struckReason?: string
+  /** Copied into the vampire's diary, where it survives even if struck out (v4). */
+  keptInDiary?: boolean
 }
 export interface Ending extends Base { finalEra: string; finalAge?: number; finalLocation?: string; endingType?: string; whatLost?: string; whatEndured?: string; finalScene?: string; epilogue?: string }
 export interface AppSettings { id: string; theme: 'light' | 'dark' | 'system'; activeChronicleId?: string | null; lastExportAt?: string | null; editorFontSize?: number }

@@ -5,14 +5,15 @@
 // to normally; when one is still a placeholder the link still lands
 // gracefully (see App.tsx).
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { db } from '../db/database'
-import type { JournalEntry, Memory, Resource, Skill, StoryThread } from '../db/types'
+import type { JournalEntry, Memory, Recap, Resource, Skill, StoryThread } from '../db/types'
 import { useAppStore } from '../state/store'
 import { Badge, Button, EmptyState } from '../components/ui'
 import { CreateChronicleDialog } from './Chronicles'
 import { formatRelativeTime, pluralize } from '../lib/utils'
 import { createCharacterSnapshot } from '../lib/snapshots'
+import { recapReason } from '../lib/recaps'
 import TimeJumpDialog from '../components/TimeJumpDialog'
 import WritingStatsPanel from '../components/WritingStatsPanel'
 
@@ -25,6 +26,8 @@ interface DashboardData {
   recentEntries: JournalEntry[]
   openThreads: StoryThread[]
   lastEntry: JournalEntry | null
+  /** Why a recap is worth writing right now, or null when it is not. */
+  recapReason: string | null
 }
 
 const QUICK_ACTIONS = [
@@ -41,6 +44,7 @@ export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   const [showTimeJump, setShowTimeJump] = useState(false)
+  const navigate = useNavigate()
 
   useEffect(() => {
     if (!activeChronicle) {
@@ -50,15 +54,22 @@ export default function Dashboard() {
     let cancelled = false
     void (async () => {
       const cid = activeChronicle.id
-      const [memories, skills, resources, entries, threads] = await Promise.all([
+      const [memories, skills, resources, entries, threads, recaps] = await Promise.all([
         db.memories.where('chronicleId').equals(cid).toArray() as Promise<Memory[]>,
         db.skills.where('chronicleId').equals(cid).toArray() as Promise<Skill[]>,
         db.resources.where('chronicleId').equals(cid).toArray() as Promise<Resource[]>,
         db.journalEntries.where('chronicleId').equals(cid).toArray() as Promise<JournalEntry[]>,
         db.storyThreads.where('chronicleId').equals(cid).toArray() as Promise<StoryThread[]>,
+        db.recaps.where('chronicleId').equals(cid).toArray() as Promise<Recap[]>,
       ])
       if (cancelled) return
       const sortedEntries = [...entries].sort((a, b) => b.number - a.number)
+      // Everything since the last recap is what a recap would have to cover.
+      const lastRecapAt = [...recaps].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.createdAt ?? null
+      const entriesSinceRecap = lastRecapAt ? entries.filter((e) => e.createdAt > lastRecapAt).length : entries.length
+      const memoriesLostSinceRecap = lastRecapAt
+        ? memories.filter((m) => m.status !== 'Active' && m.updatedAt > lastRecapAt).length
+        : memories.filter((m) => m.status !== 'Active').length
       setData({
         activeMemories: memories.filter((m) => m.status === 'Active').length,
         totalMemories: memories.length,
@@ -68,6 +79,7 @@ export default function Dashboard() {
         recentEntries: sortedEntries.slice(0, 3),
         openThreads: threads.filter((t) => t.status === 'Open' || t.status === 'Dormant'),
         lastEntry: sortedEntries[0] ?? null,
+        recapReason: recapReason({ recaps, entriesSinceRecap, memoriesLostSinceRecap }),
       })
     })()
     return () => {
@@ -138,6 +150,19 @@ export default function Dashboard() {
           <dd className="mt-1 font-serif text-2xl font-semibold">{data ? `${skillCount}${data.resources.length ? ` · ${data.resources.length} ${pluralize(data.resources.length, 'resource')}` : ''}` : '—'}</dd>
         </div>
       </dl>
+
+      {/* Recap prompting: forgetting is when a vampire most needs reminding. */}
+      {data?.recapReason && (
+        <div role="status" className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gold/50 bg-gold/10 p-4">
+          <div>
+            <p className="text-sm font-semibold text-ink dark:text-parchment">A recap is due</p>
+            <p className="mt-1 text-sm text-ink-soft dark:text-parchment/80">{data.recapReason}</p>
+          </div>
+          <Button size="sm" onClick={() => navigate('/archive')}>
+            Write a recap
+          </Button>
+        </div>
+      )}
 
       {/* Quiet writing stats (Stream D) — just the record, no targets. */}
       {c && (

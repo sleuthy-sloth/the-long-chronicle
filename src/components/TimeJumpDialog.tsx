@@ -16,9 +16,10 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { performTimeJump, type TimeJumpInput, type TimeJumpResult } from '../lib/timeJump'
-import type { Chronicle } from '../db/types'
+import { listLivingMortals, recordMortalPassing } from '../lib/mortals'
+import type { Chronicle, Person } from '../db/types'
 import { useAppStore } from '../state/store'
-import { Button, Field, Input, Modal, Textarea } from './ui'
+import { Button, Badge, Field, Input, Modal, Textarea } from './ui'
 
 type CreateSnapshotFn = NonNullable<TimeJumpInput['createSnapshot']>
 
@@ -30,6 +31,50 @@ export interface TimeJumpDialogProps {
   createSnapshot?: CreateSnapshotFn
   /** Called after a successful jump, with the jump result. */
   onJumped?: (result: TimeJumpResult) => void
+}
+
+function MortalPanel({ chronicleId, era }: { chronicleId: string; era: string }) {
+  const [mortals, setMortals] = useState<Person[]>([])
+  const [gone, setGone] = useState<string[]>([])
+
+  useEffect(() => {
+    void listLivingMortals(chronicleId).then(setMortals)
+  }, [chronicleId])
+
+  if (mortals.length === 0) return null
+
+  return (
+    <div className="rounded-lg border border-ink/15 bg-parchment-card p-4 dark:border-parchment/15 dark:bg-charcoal-card">
+      <p className="text-sm font-semibold">Who did the years take?</p>
+      <p className="mt-1 text-xs text-ink-soft dark:text-parchment/80">
+        Everyone she knew was mortal. Record the ones who did not last the gap — their names stay on the record.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {mortals.map((p) => (
+          <li key={p.id} className="flex items-center justify-between gap-3 text-sm">
+            <span className={gone.includes(p.id) ? 'text-ink-faint line-through dark:text-parchment/50' : ''}>
+              {p.name}
+              {p.lastKnownEra ? <span className="ml-1 text-xs text-ink-faint dark:text-parchment/60">— last seen {p.lastKnownEra}</span> : null}
+            </span>
+            {gone.includes(p.id) ? (
+              <Badge tone="muted">Recorded</Badge>
+            ) : (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  await recordMortalPassing(p.id, era)
+                  setGone((prev) => [...prev, p.id])
+                }}
+              >
+                Record passing
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 export default function TimeJumpDialog({ open, onClose, chronicle, createSnapshot, onJumped }: TimeJumpDialogProps) {
@@ -126,6 +171,8 @@ export default function TimeJumpDialog({ open, onClose, chronicle, createSnapsho
           <p className="text-sm leading-relaxed text-ink-soft dark:text-parchment/80">
             A new era deserves a pause to take stock — start a recap for it now, or come back to the Archive later.
           </p>
+          <MortalPanel chronicleId={chronicle.id} era={done.chronicle.currentEra} />
+
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="outline" onClick={onClose}>
               Done

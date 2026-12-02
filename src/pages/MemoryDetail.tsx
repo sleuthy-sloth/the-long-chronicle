@@ -18,6 +18,7 @@ import {
   MEMORY_STATUS_META,
 } from '../lib/memories'
 import MemoryLossDialog, { type MemoryChangeInput } from '../components/MemoryLossDialog'
+import { keepInDiary } from '../lib/diary'
 import AttachmentList from '../components/AttachmentList'
 
 export default function MemoryDetail() {
@@ -249,6 +250,25 @@ export default function MemoryDetail() {
             )}
           </div>
         </div>
+      </section>
+
+      {/* The diary: the one place a struck memory can still survive. */}
+      <section aria-labelledby="diary" className="mt-6 rounded-lg border border-gold/40 bg-parchment-card p-4 dark:border-gold/25 dark:bg-charcoal-card">
+        <h2 id="diary" className="font-serif text-xl">The diary</h2>
+        <p className="mt-1 text-sm text-ink-soft dark:text-parchment/80">
+          Write this one down and it outlives forgetting — until the diary itself is lost. It is a resource, and resources get taken.
+        </p>
+        <label className="mt-3 flex items-start gap-2 text-sm font-medium">
+          <input
+            type="checkbox"
+            checked={Boolean(memory.keptInDiary)}
+            onChange={(e) => {
+              void keepInDiary(memory.chronicleId, { memoryId: memory.id }, e.target.checked).then(reload)
+            }}
+            className="mt-0.5"
+          />
+          <span>{memory.keptInDiary ? 'Kept in the diary' : 'Keep this memory in the diary'}</span>
+        </label>
       </section>
 
       <section aria-labelledby="actions" className="mt-6 rounded-lg border border-gold/40 bg-parchment-card p-4 dark:border-gold/25 dark:bg-charcoal-card">

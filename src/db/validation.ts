@@ -104,6 +104,7 @@ export const resourceSchema = baseSchema.extend({
   memoryId: z.string().nullable().optional(),
   struck: z.boolean().optional(),
   struckReason: optText,
+  isDiary: z.boolean().optional(),
 }) satisfies z.ZodType<Resource>
 
 export const characterStateChangeSchema = baseSchema.extend({

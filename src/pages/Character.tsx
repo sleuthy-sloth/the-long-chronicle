@@ -508,6 +508,17 @@ export default function Character() {
                       {r.notes && <p className="mt-1 text-xs italic text-ink-faint dark:text-parchment/60">{r.notes}</p>}
                     </div>
                     <div className="flex shrink-0 gap-2">
+                      <Button
+                        size="sm"
+                        variant={r.isDiary ? 'outline' : 'ghost'}
+                        aria-pressed={Boolean(r.isDiary)}
+                        onClick={async () => {
+                          await updateResource(r.id, { isDiary: !r.isDiary })
+                          await reload()
+                        }}
+                      >
+                        {r.isDiary ? 'The diary ✓' : 'Use as diary'}
+                      </Button>
                       <Button size="sm" variant="ghost" onClick={() => setEditingResource(r)}>
                         Edit
                       </Button>

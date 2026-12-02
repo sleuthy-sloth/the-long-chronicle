@@ -17,6 +17,7 @@ import type {
   Chronicle,
   DiceRoll,
   Ending,
+  Experience,
   JournalEntry,
   JournalEntryDraft,
   Memory,
@@ -119,6 +120,18 @@ export const memorySchema = baseSchema.extend({
   notes: optText,
   lastReviewedAt: z.string().datetime({ offset: true }).nullable().optional(),
 }) satisfies z.ZodType<Memory>
+
+/** One experience inside a memory. Striking preserves the text. */
+export const experienceSchema = baseSchema.extend({
+  memoryId: id,
+  text: z.string(),
+  order: z.number().int().min(1),
+  journalEntryId: z.string().nullable().optional(),
+  promptRef: optText,
+  struck: z.boolean(),
+  struckAt: z.string().nullable().optional(),
+  struckReason: optText,
+}) satisfies z.ZodType<Experience>
 
 export const memoryVersionSchema = baseSchema.extend({
   memoryId: id,

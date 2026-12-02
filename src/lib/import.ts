@@ -127,6 +127,18 @@ const memoryVersionSchema = baseSchema.extend({
   note: optionalText,
 }).passthrough()
 
+// Experiences may be absent from backups written before they existed.
+const experienceSchema = baseSchema.extend({
+  memoryId: idSchema,
+  text: z.string(),
+  order: z.number(),
+  journalEntryId: z.string().nullable().optional(),
+  promptRef: optionalText,
+  struck: z.boolean().default(false),
+  struckAt: z.string().nullable().optional(),
+  struckReason: optionalText,
+}).passthrough()
+
 const journalEntrySchema = baseSchema.extend({
   number: z.number(),
   title: z.string(),
@@ -278,6 +290,7 @@ export const chronicleExportSchema = z.object({
   stateChanges: z.array(stateChangeSchema).default([]),
   memories: z.array(memorySchema).default([]),
   memoryVersions: z.array(memoryVersionSchema).default([]),
+  experiences: z.array(experienceSchema).default([]),
   journal: z.array(journalEntrySchema).default([]),
   drafts: z.array(draftSchema).default([]),
   timeline: z.array(timelineEventSchema).default([]),
@@ -397,6 +410,7 @@ const COUNT_TABLES: { key: keyof ChronicleData; table: TableName; label: string 
   { key: 'stateChanges', table: 'stateChanges', label: 'Character changes' },
   { key: 'memories', table: 'memories', label: 'Memories' },
   { key: 'memoryVersions', table: 'memoryVersions', label: 'Memory versions' },
+  { key: 'experiences', table: 'experiences', label: 'Experiences' },
   { key: 'journal', table: 'journalEntries', label: 'Journal entries' },
   { key: 'drafts', table: 'drafts', label: 'Drafts' },
   { key: 'timeline', table: 'timelineEvents', label: 'Timeline events' },
@@ -486,7 +500,7 @@ async function deleteChronicleRecords(db: ChronicleDbLike, chronicleId: ID): Pro
   for (const table of [
     'skills', 'resources', 'stateChanges', 'memories', 'memoryVersions',
     'journalEntries', 'drafts', 'timelineEvents', 'people', 'relationships',
-    'places', 'threads', 'recaps', 'diceRolls', 'promptNotes', 'quickNotes', 'attachments', 'endings',
+    'places', 'threads', 'recaps', 'diceRolls', 'promptNotes', 'quickNotes', 'experiences', 'attachments', 'endings',
   ] as TableName[]) {
     const rows = await db.table<{ id: ID; chronicleId: ID }>(table).toArray()
     const doomed = rows.filter((r) => r.chronicleId === chronicleId).map((r) => r.id)
@@ -533,6 +547,7 @@ export async function applyImport(
     await putAll(db, 'stateChanges', clone.stateChanges)
     await putAll(db, 'memories', clone.memories)
     await putAll(db, 'memoryVersions', clone.memoryVersions)
+    await putAll(db, 'experiences', clone.experiences ?? [])
     await putAll(db, 'journalEntries', clone.journal)
     await putAll(db, 'drafts', clone.drafts)
     await putAll(db, 'timelineEvents', clone.timeline)

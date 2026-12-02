@@ -5,11 +5,12 @@ import type { Chronicle, Memory, MemoryStatus, Person, Place } from '../db/types
 import {
   createMemory,
   filterMemories,
+  MEMORY_STATUSES,
   nextMemoryCode,
   parseTags,
   searchMemories,
   tagCounts,
-  MEMORY_STATUSES,
+  MAX_ACTIVE_MEMORIES,
 } from '../lib/memories'
 import MemoryCard from '../components/MemoryCard'
 
@@ -85,6 +86,9 @@ export default function Memories() {
     return c
   }, [memories])
 
+  const activeCount = counts['Active'] ?? 0
+  const atMemoryCap = activeCount >= MAX_ACTIVE_MEMORIES
+
   useEffect(() => setPage(0), [query, statusTab, tag, personId, placeId, era])
 
   async function handleCreate(e: React.FormEvent) {
@@ -147,12 +151,24 @@ export default function Memories() {
             type="button"
             onClick={() => setShowCreate((v) => !v)}
             aria-expanded={showCreate}
-            className="rounded bg-oxblood px-4 py-2 text-sm font-semibold text-white"
+            disabled={atMemoryCap && !showCreate}
+            className="rounded bg-oxblood px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
           >
-            {showCreate ? 'Close form' : 'Record a memory'}
+            {showCreate ? 'Close form' : atMemoryCap ? `Active limit (${activeCount}/${MAX_ACTIVE_MEMORIES})` : 'Record a memory'}
           </button>
         </div>
       </div>
+
+      {atMemoryCap && (
+        <div role="status" className="mt-4 rounded-lg border border-oxblood/50 bg-oxblood/10 p-4 text-sm">
+          <p className="font-semibold text-oxblood">
+            All {MAX_ACTIVE_MEMORIES} active memory slots are full ({activeCount}/{MAX_ACTIVE_MEMORIES}).
+          </p>
+          <p className="mt-1 text-ink-soft dark:text-parchment/80">
+            Open any active memory below to <strong>Mark as lost</strong> or <strong>Alter wording</strong> before recording a new one.
+          </p>
+        </div>
+      )}
 
       {showCreate && (
         <form onSubmit={handleCreate} className="mt-6 rounded-lg border border-gold/40 bg-parchment-card p-5 dark:border-gold/25 dark:bg-charcoal-card">
@@ -216,51 +232,18 @@ export default function Memories() {
         </form>
       )}
 
-      <div className="mt-6 space-y-4">
-        <div role="tablist" aria-label="Filter by status" className="flex flex-wrap gap-2">
-          {(['All', ...MEMORY_STATUSES] as const).map((s) => (
-            <button
-              key={s}
-              role="tab"
-              aria-selected={statusTab === s}
-              onClick={() => setStatusTab(s)}
-              className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${statusTab === s ? 'bg-oxblood text-white' : 'border-ink/30'}`}
-            >
-              {s} ({counts[s] ?? 0})
-            </button>
+      {/* Filter tabs */}
+      <div className="mt-6 border-b border-ink/10">
+        <ul className="flex flex-wrap gap-4 text-sm font-semibold">
+          <li className={statusTab === 'All' ? 'border-b-2 border-oxblood pb-2 text-oxblood' : 'pb-2 text-ink-faint'}>
+            <button onClick={() => setStatusTab('All')}>All ({counts.All})</button>
+          </li>
+          {MEMORY_STATUSES.map((s) => (
+            <li key={s} className={statusTab === s ? 'border-b-2 border-oxblood pb-2 text-oxblood' : 'pb-2 text-ink-faint'}>
+              <button onClick={() => setStatusTab(s)}>{s} ({counts[s] ?? 0})</button>
+            </li>
           ))}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label htmlFor="mem-search" className="block text-sm font-semibold">Search</label>
-            <input id="mem-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title, text or tag…" className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel" />
-          </div>
-          <div>
-            <label htmlFor="mem-tag" className="block text-sm font-semibold">Tag</label>
-            <select id="mem-tag" value={tag} onChange={(e) => setTag(e.target.value)} className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel">
-              <option value="">All tags</option>
-              {tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag} ({t.count})</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="mem-person" className="block text-sm font-semibold">Person</label>
-            <select id="mem-person" value={personId} onChange={(e) => setPersonId(e.target.value)} className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel">
-              <option value="">All people</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="mem-place" className="block text-sm font-semibold">Place</label>
-            <select id="mem-place" value={placeId} onChange={(e) => setPlaceId(e.target.value)} className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel">
-              <option value="">All places</option>
-              {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-          </div>
-        </div>
-        <div>
-          <label htmlFor="mem-era" className="block text-sm font-semibold">Era (contains)</label>
-          <input id="mem-era" value={era} onChange={(e) => setEra(e.target.value)} placeholder="e.g. 14th century" className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 sm:max-w-xs dark:border-gold/30 dark:bg-charcoal-panel" />
-        </div>
+        </ul>
       </div>
 
       {visible.length === 0 ? (

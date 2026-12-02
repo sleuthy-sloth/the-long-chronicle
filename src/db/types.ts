@@ -11,8 +11,8 @@ export interface Chronicle extends Base {
   concept: string; tension?: string; status: ChronicleStatus; coverImage?: string
   lastExportAt?: string | null
 }
-export interface Skill extends Base { name: string; description?: string; value?: string; notes?: string }
-export interface Resource extends Base { name: string; description?: string; quantity?: string; notes?: string }
+export interface Skill extends Base { name: string; description?: string; value?: string; notes?: string; memoryId?: string | null; struck?: boolean; struckReason?: string; used?: boolean; usedAt?: string | null }
+export interface Resource extends Base { name: string; description?: string; quantity?: string; notes?: string; memoryId?: string | null; struck?: boolean; struckReason?: string }
 export interface CharacterStateChange extends Base {
   kind: 'skill' | 'resource' | 'condition' | 'trait' | 'other'
   recordId?: string; field: string; oldValue?: string; newValue?: string
@@ -46,11 +46,13 @@ export interface Person extends Base {
   name: string; description?: string; firstAppearance?: string; lastKnownEra?: string
   relationship?: string; wants?: string; status: string; notes?: string
   memoryIds: string[]; journalEntryIds: string[]
+  forgotten?: boolean; forgottenReason?: string
 }
 export interface Relationship extends Base { personId: string; description: string; era: string }
 export interface Place extends Base {
   name: string; description?: string; region?: string; firstVisit?: string; lastVisit?: string
   significance?: string; personIds: string[]; memoryIds: string[]; journalEntryIds: string[]
+  forgotten?: boolean; forgottenReason?: string
 }
 export interface StoryThread extends Base {
   title: string; description?: string; introducedEra?: string; status: ThreadStatus

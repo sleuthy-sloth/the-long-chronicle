@@ -21,6 +21,7 @@ import {
   parseImportFile,
   previewImport,
 } from '../src/lib/import'
+import { addExperience } from '../src/lib/experiences'
 import { seedTestChronicle } from './seed-chronicle'
 
 beforeEach(async () => {
@@ -126,6 +127,25 @@ describe('JSON import', () => {
     expect(restored.people).toHaveLength(1)
     expect(restored.threads).toHaveLength(1)
     expect(restored.timeline).toHaveLength(2)
+  })
+
+  it('carries experiences in the backup and re-points them at the restored memory', async () => {
+    const seed = await seedTestChronicle()
+    await addExperience(seed.memoryActiveId, { text: 'The lagoon froze that winter.' })
+    const backup = await buildExport(getDb(), seed.chronicle.id)
+    expect(backup.experiences).toHaveLength(1)
+
+    await resetDb()
+    const parsed = parseImportFile(JSON.stringify(backup))
+    const result = await applyImport(getDb(), parsed)
+    const restored = await collectChronicleData(getDb(), result.chronicleId)
+
+    expect(restored.experiences).toHaveLength(1)
+    expect(restored.experiences[0].text).toBe('The lagoon froze that winter.')
+    // The link follows the copied memory, not the original one.
+    const copiedMemory = restored.memories.find((m) => m.title === 'Rain on stone')
+    expect(restored.experiences[0].memoryId).toBe(copiedMemory?.id)
+    expect(restored.experiences[0].memoryId).not.toBe(seed.memoryActiveId)
   })
 
   it('remaps every id and rewrites cross-links on import-as-new', async () => {

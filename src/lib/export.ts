@@ -18,6 +18,7 @@ import type {
   Chronicle,
   DiceRoll,
   Ending,
+  Experience,
   ID,
   JournalEntry,
   JournalEntryDraft,
@@ -60,6 +61,7 @@ export const TABLE_NAMES = [
   'stateChanges',
   'memories',
   'memoryVersions',
+  'experiences',
   'journalEntries',
   'drafts',
   'timelineEvents',
@@ -100,6 +102,7 @@ export interface ChronicleData {
   stateChanges: CharacterStateChange[]
   memories: Memory[]
   memoryVersions: MemoryVersion[]
+  experiences: Experience[]
   journal: JournalEntry[]
   drafts: JournalEntryDraft[]
   timeline: TimelineEvent[]
@@ -171,6 +174,7 @@ export async function collectChronicleData(
     stateChanges,
     memories,
     memoryVersions,
+    experiences,
     journal,
     drafts,
     timeline,
@@ -190,6 +194,7 @@ export async function collectChronicleData(
     table<CharacterStateChange>(db, 'stateChanges'),
     table<Memory>(db, 'memories'),
     table<MemoryVersion>(db, 'memoryVersions'),
+    table<Experience>(db, 'experiences'),
     table<JournalEntry>(db, 'journalEntries'),
     table<JournalEntryDraft>(db, 'drafts'),
     table<TimelineEvent>(db, 'timelineEvents'),
@@ -211,6 +216,7 @@ export async function collectChronicleData(
     stateChanges: forChronicle(stateChanges, chronicleId),
     memories: forChronicle(memories, chronicleId),
     memoryVersions: forChronicle(memoryVersions, chronicleId),
+    experiences: forChronicle(experiences, chronicleId).sort((a, b) => a.order - b.order),
     journal: forChronicle(journal, chronicleId).sort((a, b) => a.number - b.number),
     drafts: forChronicle(drafts, chronicleId),
     timeline: forChronicle(timeline, chronicleId),

@@ -29,7 +29,7 @@ export const NAV_ITEMS = [
   { to: '/settings', label: 'Settings & Data', icon: '⚙' },
 ] as const
 
-const MOBILE_NAV = ['/', '/chronicles', '/character', '/journal', '/settings'] as const
+const MOBILE_NAV = ['/', '/chronicles', '/character', '/journal', '/utilities', '/settings'] as const
 
 const SHORTCUTS: Array<[string, string]> = [
   ['⌘/Ctrl K', 'Open global search'],

@@ -10,6 +10,8 @@ import { Link } from 'react-router-dom'
 import { useAppStore } from '../state/store'
 import { Badge, Button, ConfirmDialog, EmptyState } from '../components/ui'
 import { formatRelativeTime } from '../lib/utils'
+import { getPortrait } from '../lib/portraits'
+import { PortraitUploader } from '../components/Portrait'
 import {
   createCharacterSnapshot,
   deleteSnapshot,
@@ -17,7 +19,7 @@ import {
   listSnapshots,
   type SnapshotDiff,
 } from '../lib/snapshots'
-import type { CharacterSnapshot, SnapshotItem } from '../db/types'
+import type { CharacterSnapshot, Portrait, SnapshotItem } from '../db/types'
 
 const SOURCE_LABEL: Record<string, string> = {
   manual: 'Taken by hand',
@@ -107,6 +109,9 @@ export default function Snapshots() {
   const [compareA, setCompareA] = useState('')
   const [compareB, setCompareB] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  // The chronicle's main portrait: a snapshot with no portrait of its own
+  // falls back to it, so no era ever requires a portrait.
+  const [mainPortrait, setMainPortrait] = useState<Portrait | null>(null)
 
   const chronicleId = activeChronicle?.id
 
@@ -115,7 +120,12 @@ export default function Snapshots() {
       setLoading(false)
       return
     }
-    setSnapshots(await listSnapshots(chronicleId))
+    const [rows, main] = await Promise.all([
+      listSnapshots(chronicleId),
+      getPortrait(chronicleId, 'chronicle', chronicleId),
+    ])
+    setSnapshots(rows)
+    setMainPortrait(main ?? null)
     setLoading(false)
   }
 
@@ -296,14 +306,26 @@ export default function Snapshots() {
                 return (
                   <li key={s.id} className="rounded-lg border border-ink/15 bg-parchment-card p-4 dark:border-parchment/15 dark:bg-charcoal-card">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h3 className="font-serif text-xl font-semibold">{snapshotLabel(s)}</h3>
-                        <p className="mt-1 text-xs text-ink-faint dark:text-parchment/50">
-                          Taken {formatRelativeTime(s.createdAt)} · {SOURCE_LABEL[s.sourceKind ?? 'manual'] ?? 'Taken by hand'} ·{' '}
-                          {s.skills.length} {s.skills.length === 1 ? 'skill' : 'skills'} · {s.resources.length}{' '}
-                          {s.resources.length === 1 ? 'resource' : 'resources'} · {s.conditions.length}{' '}
-                          {s.conditions.length === 1 ? 'condition' : 'conditions'}
-                        </p>
+                      <div className="flex min-w-0 items-start gap-3">
+                        {chronicleId && (
+                          <PortraitUploader
+                            chronicleId={chronicleId}
+                            subjectType="snapshot"
+                            subjectId={s.id}
+                            name={activeChronicle.vampireName}
+                            size="sm"
+                            fallbackPortrait={mainPortrait}
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <h3 className="font-serif text-xl font-semibold">{snapshotLabel(s)}</h3>
+                          <p className="mt-1 text-xs text-ink-faint dark:text-parchment/50">
+                            Taken {formatRelativeTime(s.createdAt)} · {SOURCE_LABEL[s.sourceKind ?? 'manual'] ?? 'Taken by hand'} ·{' '}
+                            {s.skills.length} {s.skills.length === 1 ? 'skill' : 'skills'} · {s.resources.length}{' '}
+                            {s.resources.length === 1 ? 'resource' : 'resources'} · {s.conditions.length}{' '}
+                            {s.conditions.length === 1 ? 'condition' : 'conditions'}
+                          </p>
+                        </div>
                       </div>
                       <div className="flex shrink-0 gap-2">
                         <Button size="sm" variant="outline" onClick={() => setExpandedId(expanded ? null : s.id)}>

@@ -21,7 +21,7 @@ function person(name: string, memoryIds: string[]): Person {
   const t = nowIso()
   return {
     id: newId(), chronicleId: CHRONICLE, name, status: 'Alive', description: undefined,
-    memoryIds, journalEntryIds: [], createdAt: t, updatedAt: t,
+    tags: [], memoryIds, journalEntryIds: [], createdAt: t, updatedAt: t,
   }
 }
 function place(name: string, memoryIds: string[]): Place {

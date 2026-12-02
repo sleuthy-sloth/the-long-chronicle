@@ -42,8 +42,8 @@ beforeEach(async () => {
 
 describe('schema v2 -> v3 migration & experiences', () => {
   it('declares the current schema version in code and config', () => {
-    expect(DB_VERSION).toBe(4)
-    expect(APP.schemaVersion).toBe(4)
+    expect(DB_VERSION).toBe(5)
+    expect(APP.schemaVersion).toBe(5)
   })
 
   it('migrates v2 memories to Experience 1 without losing data', async () => {

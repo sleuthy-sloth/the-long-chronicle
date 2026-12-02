@@ -34,11 +34,13 @@ export default function MemoryCard({ memory }: { memory: Memory }) {
       {memory.tags.length > 0 && (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Tags">
           {memory.tags.map((tag) => (
-            <li
-              key={tag}
-              className="rounded-full bg-parchment-deep px-2 py-0.5 text-xs text-ink-soft dark:bg-charcoal-panel dark:text-parchment/80"
-            >
-              {tag}
+            <li key={tag}>
+              <Link
+                to={`/tags?tag=${encodeURIComponent(tag)}`}
+                className="rounded-full bg-parchment-deep px-2 py-0.5 text-xs text-ink-soft hover:bg-gold/30 dark:bg-charcoal-panel dark:text-parchment/80 dark:hover:bg-gold/20"
+              >
+                {tag}
+              </Link>
             </li>
           ))}
         </ul>

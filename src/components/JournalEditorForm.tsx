@@ -15,6 +15,7 @@ import { editorFontSizeStyle } from '../lib/editorFont'
 import { useAppStore } from '../state/store'
 import { parseTags, type NewStateChangeInput, type SaveEntryInput } from '../lib/journal'
 import AttachmentList from './AttachmentList'
+import TagInput from './TagInput'
 
 export interface JournalEditorFormProps {
   chronicle: Chronicle
@@ -415,8 +416,11 @@ export default function JournalEditorForm({
           Markdown supported: # headings, **bold**, *italic*, lists, &gt; quotes, [links](https://…).
         </p>
         <div className="mt-4">
-          <label htmlFor="entry-tags" className={labelCls}>Tags (comma-separated)</label>
-          <input id="entry-tags" value={tagsRaw} onChange={(e) => setTagsRaw(e.target.value)} className={inputCls} />
+          <TagInput
+            id="entry-tags"
+            value={parseTags(tagsRaw)}
+            onChange={(tags) => setTagsRaw(tags.join(', '))}
+          />
         </div>
         <div className="mt-4">
           <label htmlFor="entry-private-notes" className={labelCls}>Private notes (not part of the entry)</label>

@@ -36,6 +36,7 @@ import { Badge, Button, ConfirmDialog, EmptyState, Field, Input, Modal, Select, 
 import { formatRelativeTime } from '../lib/utils'
 import { createCharacterSnapshot } from '../lib/snapshots'
 import TimeJumpDialog from '../components/TimeJumpDialog'
+import { PortraitUploader } from '../components/Portrait'
 
 const KIND_LABEL: Record<CharacterStateChange['kind'], string> = {
   skill: 'Skill',
@@ -389,6 +390,20 @@ export default function Character() {
         <p className="text-sm text-ink-soft dark:text-parchment/70">Loading the character sheet…</p>
       ) : (
         <div className="space-y-8">
+          {/* Portrait */}
+          <section aria-labelledby="portrait-heading" className="rounded-lg border border-ink/15 bg-parchment-card p-5 dark:border-parchment/15 dark:bg-charcoal-card">
+            <h2 id="portrait-heading" className="mb-4 font-serif text-xl font-semibold">Portrait</h2>
+            {chronicleId && (
+              <PortraitUploader
+                chronicleId={chronicleId}
+                subjectType="chronicle"
+                subjectId={chronicleId}
+                name={activeChronicle.vampireName}
+                size="lg"
+              />
+            )}
+          </section>
+
           {/* Identity */}
           <section aria-labelledby="identity-heading" className="rounded-lg border border-ink/15 bg-parchment-card p-5 dark:border-parchment/15 dark:bg-charcoal-card">
             <h2 id="identity-heading" className="mb-4 font-serif text-xl font-semibold">Identity</h2>

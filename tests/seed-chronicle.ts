@@ -89,6 +89,7 @@ export async function seedTestChronicle(): Promise<SeededChronicle> {
     id: personId, chronicleId, createdAt: now, updatedAt: now,
     name: 'Anselm the miller', description: 'Sample person: the miller of Dunmere, owed a debt.',
     firstAppearance: 'late 14th century', status: 'Alive', relationship: 'Debtor',
+    tags: [],
     memoryIds: [memoryActiveId], journalEntryIds: [entryOneId],
   })
   await db.places.put({

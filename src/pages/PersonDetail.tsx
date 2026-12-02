@@ -20,6 +20,8 @@ import {
 import type { JournalEntry, Memory, Relationship } from '../db/types'
 import { formatRelativeTime } from '../lib/utils'
 import AttachmentList from '../components/AttachmentList'
+import { PortraitUploader } from '../components/Portrait'
+import TagInput from '../components/TagInput'
 
 export default function PersonDetail() {
   const { personId } = useParams<{ personId: string }>()
@@ -45,6 +47,7 @@ export default function PersonDetail() {
   const [editLast, setEditLast] = useState('')
   const [editDescription, setEditDescription] = useState('')
   const [editNotes, setEditNotes] = useState('')
+  const [editTags, setEditTags] = useState<string[]>([])
 
   const [noteText, setNoteText] = useState('')
   const [noteEra, setNoteEra] = useState('')
@@ -94,6 +97,9 @@ export default function PersonDetail() {
     setEditLast(person!.lastKnownEra ?? '')
     setEditDescription(person!.description ?? '')
     setEditNotes(person!.notes ?? '')
+    // Rows written before v5 have no tags field; the v5 migration backfills
+    // it, but keep the fallback so an unmigrated row never crashes the form.
+    setEditTags((person!.tags ?? []).slice())
     setEditOpen(true)
   }
 
@@ -108,6 +114,7 @@ export default function PersonDetail() {
       lastKnownEra: editLast.trim() || undefined,
       description: editDescription.trim() || undefined,
       notes: editNotes.trim() || undefined,
+      tags: editTags,
     })
     setEditOpen(false)
     setMessage(`“${updated.name}” updated.`)
@@ -147,11 +154,41 @@ export default function PersonDetail() {
         </div>
       </div>
 
+      <section aria-labelledby="person-portrait" className="mb-6">
+        <h2 id="person-portrait" className="sr-only">Portrait</h2>
+        <PortraitUploader
+          chronicleId={person.chronicleId}
+          subjectType="person"
+          subjectId={person.id}
+          name={person.name}
+          size="md"
+        />
+      </section>
+
       <p className="mb-4">
         <Badge tone={person.status === 'Alive' ? 'gold' : person.status === 'Dead' ? 'oxblood' : 'default'}>
           {person.status}
         </Badge>
       </p>
+
+      {(() => {
+        const tags = person.tags ?? []
+        if (tags.length === 0) return null
+        return (
+          <ul className="mb-4 flex flex-wrap gap-1.5" aria-label="Tags">
+            {tags.map((tag) => (
+              <li key={tag}>
+                <Link
+                  to={`/tags?tag=${encodeURIComponent(tag)}`}
+                  className="rounded-full bg-parchment-deep px-2 py-0.5 text-xs text-ink-soft hover:bg-gold/30 dark:bg-charcoal-panel dark:text-parchment/80"
+                >
+                  {tag}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )
+      })()}
 
       {message && (
         <p role="status" className="mb-4 rounded-md bg-gold/15 px-3 py-2 text-sm dark:bg-gold/20">
@@ -282,6 +319,7 @@ export default function PersonDetail() {
           <Field label="Notes" htmlFor="edit-person-notes">
             <Textarea id="edit-person-notes" value={editNotes} onChange={(e) => setEditNotes(e.target.value)} rows={3} />
           </Field>
+          <TagInput id="edit-person-tags" value={editTags} onChange={setEditTags} />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setEditOpen(false)}>
               Cancel

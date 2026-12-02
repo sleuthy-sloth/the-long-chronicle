@@ -11,6 +11,7 @@ import { APP } from '../config/app'
 import { newId, nowIso } from '../db/types'
 import { db as canonicalDb, DEFAULT_SETTINGS } from '../db/database'
 import { attachmentToExport } from './attachments'
+import { portraitToExport } from './portraits'
 import type {
   AppSettings,
   Attachment,
@@ -27,6 +28,7 @@ import type {
   MemoryVersion,
   Person,
   Place,
+  Portrait,
   PromptNote,
   QuickNote,
   Recap,
@@ -76,6 +78,7 @@ export const TABLE_NAMES = [
   'promptNotes',
   'quickNotes',
   'attachments',
+  'portraits',
   'endings',
   'settings',
 ] as const
@@ -92,6 +95,22 @@ export interface AttachmentExport {
   mimeType: string
   sizeBytes: number
   dataBase64: string
+  createdAt: string
+  updatedAt: string
+}
+
+/** One portrait as it appears in a JSON backup: image bytes as base64. */
+export interface PortraitExport {
+  id: ID
+  chronicleId: ID
+  subjectType: Portrait['subjectType']
+  subjectId: ID
+  fileName: string
+  mimeType: string
+  sizeBytes: number
+  dataBase64: string
+  focalX: number
+  focalY: number
   createdAt: string
   updatedAt: string
 }
@@ -118,6 +137,7 @@ export interface ChronicleData {
   promptNotes: PromptNote[]
   quickNotes: QuickNote[]
   attachments: AttachmentExport[]
+  portraits: PortraitExport[]
   ending: Ending | null
 }
 
@@ -130,6 +150,8 @@ export interface ChronicleExport extends ChronicleData {
   /** Import-side only: attachments dropped while parsing because their file
    *  data was corrupt. Never written by buildExport. */
   skippedAttachments?: { fileName: string; reason: string }[]
+  /** Import-side only: portraits dropped while parsing, same reason. */
+  skippedPortraits?: { fileName: string; reason: string }[]
 }
 
 export const SETTINGS_ROW_ID = 'settings'
@@ -192,6 +214,7 @@ export async function collectChronicleData(
     quickNotes,
     endings,
     rawAttachments,
+    rawPortraits,
   ] = await Promise.all([
     table<Skill>(db, 'skills'),
     table<Resource>(db, 'resources'),
@@ -213,6 +236,7 @@ export async function collectChronicleData(
     table<QuickNote>(db, 'quickNotes'),
     table<Ending>(db, 'endings'),
     table<Attachment>(db, 'attachments'),
+    table<Portrait>(db, 'portraits'),
   ])
   return {
     chronicle,
@@ -237,6 +261,9 @@ export async function collectChronicleData(
     // Backup shape: file bytes as base64, so the JSON stays self-contained.
     attachments: await Promise.all(
       forChronicle(rawAttachments, chronicleId).map(attachmentToExport),
+    ),
+    portraits: await Promise.all(
+      forChronicle(rawPortraits, chronicleId).map(portraitToExport),
     ),
     ending: forChronicle(endings, chronicleId)[0] ?? null,
   }

@@ -51,6 +51,8 @@ const BOOK_CSS = [
   '.empty { font-style: italic; color: #7a6f5d; }',
   '.cover { text-align: center; padding: 3rem 0 2rem; border-bottom: 3px double ' + T.gold + '; margin-bottom: 1rem; }',
   '.cover .rule { color: ' + T.gold + '; letter-spacing: 0.5rem; }',
+  '.portrait { text-align: center; margin: 0 0 1rem; }',
+  '.portrait img { max-width: 16rem; width: 100%; border-radius: 0.5rem; border: 2px solid ' + T.gold + '; }',
   'footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #d8cdb4; font-size: 0.85rem; color: #7a6f5d; text-align: center; }',
   '@media print { body { background: #fff; padding: 0; } .card { break-inside: avoid; } h2, h3 { break-after: avoid; } }',
 ].join('\n')
@@ -289,6 +291,14 @@ function recapsHtml(data: ChronicleData): string {
 export function generateBookHtml(data: ChronicleData): string {
   const c = data.chronicle
   const exportedOn = new Date().toISOString().slice(0, 10)
+  // The chronicle's main portrait, embedded as a data: URL — skipped when
+  // no portrait is set, so a portrait-less chronicle reads exactly as before.
+  const mainPortrait = (data.portraits ?? []).find(
+    (p) => p.subjectType === 'chronicle' && p.subjectId === c.id,
+  )
+  const portraitHtml = mainPortrait
+    ? `<div class="portrait"><img src="data:${escapeHtml(mainPortrait.mimeType)};base64,${mainPortrait.dataBase64}" alt="Portrait of ${escapeHtml(c.vampireName)}"></div>\n`
+    : ''
   return [
     '<!DOCTYPE html>',
     '<html lang="en">',
@@ -307,6 +317,7 @@ export function generateBookHtml(data: ChronicleData): string {
     '<p class="rule" aria-hidden="true">❦</p>',
     `<p class="meta">Exported ${escapeHtml(exportedOn)} · Chronicle ID ${escapeHtml(c.id)}</p>`,
     '</div>',
+    portraitHtml,
     overviewHtml(data),
     characterSheetHtml(data),
     memoriesHtml(data),

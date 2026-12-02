@@ -16,6 +16,7 @@ import { createCharacterSnapshot } from '../lib/snapshots'
 import { recapReason } from '../lib/recaps'
 import TimeJumpDialog from '../components/TimeJumpDialog'
 import WritingStatsPanel from '../components/WritingStatsPanel'
+import BackupReminder from '../components/BackupReminder'
 
 interface DashboardData {
   activeMemories: number
@@ -125,6 +126,9 @@ export default function Dashboard() {
       </p>
       {c.concept && <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-soft dark:text-parchment/80">{c.concept}</p>}
       {c.tension && <p className="mt-2 max-w-2xl text-sm italic leading-relaxed text-ink-soft dark:text-parchment/70">Tension: {c.tension}</p>}
+
+      {/* Quiet backup nudge — only when the chronicle has content to lose. */}
+      <BackupReminder hasContent={data ? data.totalEntries + data.totalMemories > 0 : undefined} />
 
       {/* Stats */}
       <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">

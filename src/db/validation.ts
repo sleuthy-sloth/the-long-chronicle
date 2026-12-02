@@ -25,6 +25,7 @@ import type {
   MemoryVersion,
   Person,
   Place,
+  Portrait,
   PromptNote,
   QuickNote,
   Recap,
@@ -213,6 +214,7 @@ export const personSchema = baseSchema.extend({
   wants: optText,
   status: z.string().min(1, 'status is required').max(200),
   notes: optText,
+  tags: z.array(z.string()),
   memoryIds: z.array(z.string()),
   journalEntryIds: z.array(z.string()),
 }) satisfies z.ZodType<Person>
@@ -296,6 +298,18 @@ export const attachmentSchema = baseSchema.extend({
   data: z.instanceof(Blob),
 }) satisfies z.ZodType<Attachment>
 
+/** One portrait per subject (v5): the focal point is a fraction of the image, 0–1. */
+export const portraitSchema = baseSchema.extend({
+  subjectType: z.enum(['chronicle', 'person', 'snapshot']),
+  subjectId: id,
+  fileName: z.string().min(1, 'file name is required').max(255),
+  mimeType: z.string().min(1, 'mime type is required').max(200),
+  sizeBytes: z.number().int().min(0),
+  data: z.instanceof(Blob),
+  focalX: z.number().min(0).max(1),
+  focalY: z.number().min(0).max(1),
+}) satisfies z.ZodType<Portrait>
+
 export const quickNoteSchema = baseSchema.extend({
   text: z.string().min(1, 'note text is required'),
   convertedTo: optTextNull,
@@ -342,6 +356,7 @@ export const entitySchemas = {
   endings: endingSchema,
   characterSnapshots: characterSnapshotSchema,
   attachments: attachmentSchema,
+  portraits: portraitSchema,
   settings: appSettingsSchema,
 } as const
 

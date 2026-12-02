@@ -216,9 +216,22 @@ export default function JournalEditor() {
         {entry.longTerm && (
           <section className="mt-5"><h2 className="font-serif text-xl">Long-term consequences</h2><p className="mt-1 whitespace-pre-wrap text-sm">{entry.longTerm}</p></section>
         )}
+        {entry.tags.length > 0 && (
+          <ul className="mt-5 flex flex-wrap gap-1.5" aria-label="Tags">
+            {entry.tags.map((tag) => (
+              <li key={tag}>
+                <Link
+                  to={`/tags?tag=${encodeURIComponent(tag)}`}
+                  className="rounded-full bg-parchment-deep px-2 py-0.5 text-xs text-ink-soft hover:bg-gold/30 dark:bg-charcoal-panel dark:text-parchment/80 dark:hover:bg-gold/20"
+                >
+                  {tag}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="mt-5 text-xs text-ink-faint">
           Last modified {new Date(entry.updatedAt).toLocaleString()}
-          {entry.tags.length > 0 && ` · ${entry.tags.join(', ')}`}
         </p>
         <p className="mt-4">
           <Link to={`/journal/${entry.id}/edit`} className="rounded bg-oxblood px-4 py-2 text-sm font-semibold text-white">

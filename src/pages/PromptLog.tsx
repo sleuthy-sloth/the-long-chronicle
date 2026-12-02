@@ -3,31 +3,51 @@
 // prompt notes explicitly marked used. Search by text, filter by era, total
 // count, and a link to the journal entry each prompt led to.
 //
-// Prompt notes have no other listing in the UI (the dice roller only saves
-// them), so this page also surfaces unlinked notes — not yet used, not yet
-// tied to an entry — with a "Mark as used" affordance for each.
+// Prompt deck (Feature 6): the player's own stack of prompts to draw from —
+// prompt notes not linked to a journal entry, added here by hand. Drawing a
+// prompt marks it used, so it flows into the log below. The deck holds only
+// user-entered text; nothing here bundles prompt tables or rulebook content.
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getActiveChronicle } from '../lib/localDb'
 import {
-  listUnlinkedPromptNotes,
   listUsedPrompts,
   markPromptNoteUsed,
   unmarkPromptNoteUsed,
 } from '../lib/promptLog'
+import {
+  addDeckPrompt,
+  deleteDeckPrompt,
+  drawPrompt,
+  listDeckPrompts,
+  updateDeckPrompt,
+} from '../lib/promptDeck'
 import type { UsedPrompt } from '../lib/promptLog'
 import type { Chronicle, PromptNote } from '../db/types'
-import { Badge, Button, EmptyState } from '../components/ui'
+import { Badge, Button, ConfirmDialog, EmptyState } from '../components/ui'
 import { formatRelativeTime } from '../lib/utils'
 
 export default function PromptLog() {
   const [chronicle, setChronicle] = useState<Chronicle | null>(null)
   const [prompts, setPrompts] = useState<UsedPrompt[]>([])
-  const [unlinked, setUnlinked] = useState<PromptNote[]>([])
+  const [deck, setDeck] = useState<PromptNote[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
   const [era, setEra] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  // Deck state.
+  const [newText, setNewText] = useState('')
+  const [newRef, setNewRef] = useState('')
+  const [newSource, setNewSource] = useState('')
+  const [newEra, setNewEra] = useState('')
+  const [drawn, setDrawn] = useState<PromptNote | null>(null)
+  const [deckError, setDeckError] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+  const [editRef, setEditRef] = useState('')
+  const [editSource, setEditSource] = useState('')
+  const [editEra, setEditEra] = useState('')
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   async function reload() {
     const c = await getActiveChronicle()
@@ -36,9 +56,9 @@ export default function PromptLog() {
       setLoading(false)
       return
     }
-    const [used, notes] = await Promise.all([listUsedPrompts(c.id), listUnlinkedPromptNotes(c.id)])
+    const [used, deckNotes] = await Promise.all([listUsedPrompts(c.id), listDeckPrompts(c.id)])
     setPrompts(used)
-    setUnlinked(notes)
+    setDeck(deckNotes)
     setLoading(false)
   }
 
@@ -77,6 +97,103 @@ export default function PromptLog() {
     }
   }
 
+  async function handleDeckToggle(note: PromptNote) {
+    setBusyId(note.id)
+    try {
+      if (note.used === true) await unmarkPromptNoteUsed(note.id)
+      else await markPromptNoteUsed(note.id)
+      await reload()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleAddDeck() {
+    if (!chronicle || !newText.trim()) return
+    setDeckError(null)
+    setBusyId('deck-add')
+    try {
+      await addDeckPrompt(chronicle.id, {
+        text: newText,
+        ref: newRef,
+        source: newSource,
+        era: newEra,
+      })
+      setNewText('')
+      setNewRef('')
+      setNewSource('')
+      setNewEra('')
+      await reload()
+    } catch (err) {
+      setDeckError(err instanceof Error ? err.message : 'Could not add that prompt.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleDraw() {
+    if (!chronicle) return
+    setDeckError(null)
+    setBusyId('deck-draw')
+    try {
+      const picked = await drawPrompt(chronicle.id)
+      if (!picked) {
+        setDrawn(null)
+        setDeckError('Your deck is empty — add a prompt below first.')
+        return
+      }
+      setDrawn(picked)
+      await reload()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  function handleEditStart(note: PromptNote) {
+    setDeckError(null)
+    setEditingId(note.id)
+    setEditText(note.text)
+    setEditRef(note.ref ?? '')
+    setEditSource(note.source ?? '')
+    setEditEra(note.era ?? '')
+  }
+
+  async function handleEditSave() {
+    if (!editingId) return
+    setDeckError(null)
+    setBusyId(editingId)
+    try {
+      await updateDeckPrompt(editingId, {
+        text: editText,
+        ref: editRef,
+        source: editSource,
+        era: editEra,
+      })
+      setEditingId(null)
+      await reload()
+    } catch (err) {
+      setDeckError(err instanceof Error ? err.message : 'Could not save those changes.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleDelete() {
+    if (!deletingId) return
+    const id = deletingId
+    setDeckError(null)
+    setBusyId(id)
+    try {
+      await deleteDeckPrompt(id)
+      if (drawn?.id === id) setDrawn(null)
+      await reload()
+    } catch (err) {
+      setDeckError(err instanceof Error ? err.message : 'Could not delete that prompt.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   if (loading) return <p className="p-6">Loading the prompt log…</p>
   if (!chronicle) {
     return (
@@ -88,6 +205,8 @@ export default function PromptLog() {
       </main>
     )
   }
+
+  const deckUnused = deck.filter((n) => n.used !== true).length
 
   return (
     <main className="mx-auto max-w-4xl p-6">
@@ -105,7 +224,220 @@ export default function PromptLog() {
         </Link>
       </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      <section aria-labelledby="prompt-deck" className="mt-8">
+        <h2 id="prompt-deck" className="font-serif text-xl">
+          Prompt deck ({deck.length})
+        </h2>
+        <p className="mt-1 text-sm text-ink-soft dark:text-parchment/80">
+          Your own prompts to draw from — {deckUnused} {deckUnused === 1 ? 'prompt' : 'prompts'} not yet used.
+          Drawing a prompt marks it used, so it appears in the log below.
+        </p>
+
+        <div className="mt-3">
+          <Button variant="gold" disabled={busyId === 'deck-draw' || deck.length === 0} onClick={() => void handleDraw()}>
+            Draw a prompt
+          </Button>
+        </div>
+
+        {drawn && (
+          <div className="mt-4 rounded-lg border border-gold bg-gold/10 p-4 shadow-sm dark:border-gold/40 dark:bg-gold/10">
+            <p className="text-xs font-semibold uppercase tracking-widest text-ink-faint dark:text-gold-light">
+              Drawn prompt
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-base leading-relaxed">{drawn.text}</p>
+            {(drawn.ref || drawn.source || drawn.era) && (
+              <p className="mt-1 text-xs text-ink-soft dark:text-parchment/70">
+                {[drawn.ref, drawn.source, drawn.era].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            <div className="mt-2">
+              <Button size="sm" variant="ghost" onClick={() => setDrawn(null)}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {deckError && (
+          <p role="alert" className="mt-3 rounded border border-oxblood/40 bg-oxblood/10 p-3 text-sm text-oxblood dark:text-red-200">
+            {deckError}
+          </p>
+        )}
+
+        <div className="mt-4 rounded-lg border border-ink/15 bg-parchment-card p-4 dark:border-parchment/15 dark:bg-charcoal-card">
+          <h3 className="text-sm font-semibold">Add a prompt to the deck</h3>
+          <label htmlFor="deck-new-text" className="mt-2 block text-sm font-semibold">
+            Prompt
+          </label>
+          <textarea
+            id="deck-new-text"
+            value={newText}
+            onChange={(e) => setNewText(e.target.value)}
+            rows={2}
+            placeholder="Write a prompt in your own words…"
+            className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+          />
+          <div className="mt-2 grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="deck-new-ref" className="block text-sm font-semibold">
+                Reference
+              </label>
+              <input
+                id="deck-new-ref"
+                value={newRef}
+                onChange={(e) => setNewRef(e.target.value)}
+                placeholder="Optional"
+                className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+              />
+            </div>
+            <div>
+              <label htmlFor="deck-new-source" className="block text-sm font-semibold">
+                Source
+              </label>
+              <input
+                id="deck-new-source"
+                value={newSource}
+                onChange={(e) => setNewSource(e.target.value)}
+                placeholder="Optional"
+                className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+              />
+            </div>
+            <div>
+              <label htmlFor="deck-new-era" className="block text-sm font-semibold">
+                Era
+              </label>
+              <input
+                id="deck-new-era"
+                value={newEra}
+                onChange={(e) => setNewEra(e.target.value)}
+                placeholder="Optional, e.g. 14th century"
+                className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+              />
+            </div>
+          </div>
+          <div className="mt-3">
+            <Button disabled={busyId === 'deck-add' || !newText.trim()} onClick={() => void handleAddDeck()}>
+              Add to deck
+            </Button>
+          </div>
+        </div>
+
+        {deck.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState title="Your deck is empty">
+              <p>Add a prompt above, then draw one when you are ready to play from it.</p>
+            </EmptyState>
+          </div>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {deck.map((n) => (
+              <li
+                key={n.id}
+                className="rounded-lg border border-ink/15 bg-parchment-card p-4 dark:border-parchment/15 dark:bg-charcoal-card"
+              >
+                {editingId === n.id ? (
+                  <div>
+                    <label htmlFor={`deck-edit-text-${n.id}`} className="block text-sm font-semibold">
+                      Prompt
+                    </label>
+                    <textarea
+                      id={`deck-edit-text-${n.id}`}
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      rows={2}
+                      className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+                    />
+                    <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                      <div>
+                        <label htmlFor={`deck-edit-ref-${n.id}`} className="block text-sm font-semibold">
+                          Reference
+                        </label>
+                        <input
+                          id={`deck-edit-ref-${n.id}`}
+                          value={editRef}
+                          onChange={(e) => setEditRef(e.target.value)}
+                          className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`deck-edit-source-${n.id}`} className="block text-sm font-semibold">
+                          Source
+                        </label>
+                        <input
+                          id={`deck-edit-source-${n.id}`}
+                          value={editSource}
+                          onChange={(e) => setEditSource(e.target.value)}
+                          className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`deck-edit-era-${n.id}`} className="block text-sm font-semibold">
+                          Era
+                        </label>
+                        <input
+                          id={`deck-edit-era-${n.id}`}
+                          value={editEra}
+                          onChange={(e) => setEditEra(e.target.value)}
+                          className="mt-1 w-full rounded border border-ink/25 bg-white/70 p-2 dark:border-gold/30 dark:bg-charcoal-panel"
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <Button size="sm" disabled={busyId === n.id || !editText.trim()} onClick={() => void handleEditSave()}>
+                        Save
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setEditingId(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase tracking-widest text-ink-faint dark:text-gold-light">
+                        {n.used === true ? (
+                          <>
+                            Used {n.usedAt ? formatRelativeTime(n.usedAt) : ''} <Badge tone="gold">Used</Badge>
+                          </>
+                        ) : (
+                          <Badge tone="muted">Not used yet</Badge>
+                        )}
+                      </p>
+                      <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{n.text}</p>
+                      {(n.ref || n.source || n.era) && (
+                        <p className="mt-1 text-xs text-ink-faint dark:text-parchment/60">
+                          {[n.ref, n.source, n.era].filter(Boolean).join(' · ')}
+                        </p>
+                      )}
+                      <p className="mt-1 text-xs text-ink-faint dark:text-parchment/50">
+                        Saved {formatRelativeTime(n.createdAt)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busyId === n.id}
+                        onClick={() => void handleDeckToggle(n)}
+                      >
+                        {n.used === true ? 'Mark as unused' : 'Mark as used'}
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={busyId === n.id} onClick={() => handleEditStart(n)}>
+                        Edit
+                      </Button>
+                      <Button size="sm" variant="danger" disabled={busyId === n.id} onClick={() => setDeletingId(n.id)}>
+                        Delete
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="mt-10 grid gap-3 sm:grid-cols-2">
         <div>
           <label htmlFor="prompt-log-search" className="block text-sm font-semibold">
             Search
@@ -184,44 +516,14 @@ export default function PromptLog() {
         </ul>
       )}
 
-      {unlinked.length > 0 && (
-        <section aria-labelledby="unlinked-prompts" className="mt-10">
-          <h2 id="unlinked-prompts" className="font-serif text-xl">
-            Prompt notes not used yet ({unlinked.length})
-          </h2>
-          <p className="mt-1 text-sm text-ink-soft dark:text-parchment/80">
-            Notes saved from the dice roller, not yet tied to an entry. Mark one as used when you have played from it.
-          </p>
-          <ul className="mt-3 space-y-2">
-            {unlinked.map((n) => (
-              <li
-                key={n.id}
-                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-ink/15 bg-parchment-card p-4 dark:border-parchment/15 dark:bg-charcoal-card"
-              >
-                <div className="min-w-0">
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed">{n.text}</p>
-                  {(n.ref || n.source || n.era) && (
-                    <p className="mt-1 text-xs text-ink-faint dark:text-parchment/60">
-                      {[n.ref, n.source, n.era].filter(Boolean).join(' · ')}
-                    </p>
-                  )}
-                  <p className="mt-1 text-xs text-ink-faint dark:text-parchment/50">
-                    Saved {formatRelativeTime(n.createdAt)}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busyId === n.id}
-                  onClick={() => void handleMarkUsed(n.id)}
-                >
-                  Mark as used
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <ConfirmDialog
+        open={deletingId !== null}
+        onClose={() => setDeletingId(null)}
+        onConfirm={() => void handleDelete()}
+        title="Delete this deck prompt?"
+      >
+        <p>This removes the prompt from your deck. It cannot be undone.</p>
+      </ConfirmDialog>
 
       <p className="mt-8 text-sm">
         <Link to="/journal" className="text-oxblood underline dark:text-gold-light">

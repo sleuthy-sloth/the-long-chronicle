@@ -58,6 +58,7 @@ export async function createPerson(chronicleId: string, input: NewPersonInput): 
     wants: clean(input.wants),
     status: clean(input.status) ?? 'Unknown',
     notes: clean(input.notes),
+    tags: [],
     memoryIds: [],
     journalEntryIds: [],
   })
@@ -68,7 +69,15 @@ export async function createPerson(chronicleId: string, input: NewPersonInput): 
 export async function updatePerson(id: string, patch: Partial<Person>): Promise<Person> {
   const existing = await db.people.get(id)
   if (!existing) throw new Error(`Person not found: ${id}`)
-  const next = validateEntity('people', { ...existing, ...patch, id: existing.id, updatedAt: nowIso() })
+  // Rows written before v5 have no tags field; backfill it so validation
+  // of the merged record does not fail on an old row.
+  const next = validateEntity('people', {
+    ...existing,
+    ...patch,
+    id: existing.id,
+    tags: patch.tags ?? existing.tags ?? [],
+    updatedAt: nowIso(),
+  })
   await db.people.put(next)
   return next
 }
@@ -101,6 +110,12 @@ export async function linkedRecordsForPerson(personId: string): Promise<{ entryI
 
 export async function listRelationships(personId: string): Promise<Relationship[]> {
   const rows = await db.relationships.where('personId').equals(personId).toArray()
+  return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+}
+
+/** Every relationship-history note in a chronicle, oldest first. */
+export async function listRelationshipsForChronicle(chronicleId: string): Promise<Relationship[]> {
+  const rows = await db.relationships.where('chronicleId').equals(chronicleId).toArray()
   return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 

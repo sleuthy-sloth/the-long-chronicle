@@ -67,6 +67,10 @@ export function remapChronicleAsNew(data: ChronicleData): RemappedChronicle {
     // recordId is remapped by the shared rewrite below, so the copy's files
     // point at the copy's records, never the originals.
     { table: 'attachments', rows: clone.attachments },
+    // Portraits ride along the same way (bytes as base64). Their subjectId
+    // is remapped specially below: a chronicle portrait points at the new
+    // chronicle, a person/snapshot portrait at the remapped subject id.
+    { table: 'portraits', rows: clone.portraits ?? [] },
   ]
   if (clone.ending) allRows.push({ table: 'endings', rows: [clone.ending] })
   for (const { rows } of allRows) for (const row of rows) fresh(row.id)
@@ -103,7 +107,16 @@ export function remapChronicleAsNew(data: ChronicleData): RemappedChronicle {
 
   const rows: Partial<Record<TableName, any[]>> = {}
   for (const { table, rows: tableRows } of allRows) {
-    rows[table] = tableRows.map((row) => rewrite({ ...row }))
+    rows[table] = tableRows.map((row) => {
+      const out = rewrite({ ...row })
+      if (table === 'portraits') {
+        // A chronicle portrait belongs to the (new) chronicle itself; a
+        // person/snapshot portrait follows its subject's fresh id.
+        out.subjectId =
+          out.subjectType === 'chronicle' ? newChronicleId : remapOne(out.subjectId)
+      }
+      return out
+    })
   }
   const chronicle: Chronicle = {
     ...clone.chronicle,

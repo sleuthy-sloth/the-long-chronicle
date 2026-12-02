@@ -9,7 +9,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAppStore } from '../state/store'
 import { Badge, Button, EmptyState, Field, Input, Modal, Select, Textarea } from '../components/ui'
 import { useLiveList } from '../lib/live'
-import { PERSON_STATUSES, createPerson, createPlace, listPeople, listPlaces } from '../lib/people'
+import { PERSON_STATUSES, createPerson, createPlace, listPeople, listPlaces, listRelationshipsForChronicle } from '../lib/people'
+import RelationshipMap from '../components/RelationshipMap'
 import { pluralize } from '../lib/utils'
 
 export default function PeoplePlaces() {
@@ -19,6 +20,11 @@ export default function PeoplePlaces() {
   const chronicleId = activeChronicle?.id ?? null
   const people = useLiveList(() => (chronicleId ? listPeople(chronicleId) : Promise.resolve([])), [chronicleId])
   const places = useLiveList(() => (chronicleId ? listPlaces(chronicleId) : Promise.resolve([])), [chronicleId])
+  const relationships = useLiveList(
+    () => (chronicleId ? listRelationshipsForChronicle(chronicleId) : Promise.resolve([])),
+    [chronicleId],
+  )
+  const [view, setView] = useState<'list' | 'map'>('list')
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [personFormOpen, setPersonFormOpen] = useState(false)
@@ -111,6 +117,24 @@ export default function PeoplePlaces() {
         )}
       </div>
 
+      <div className="mb-4 flex gap-1" role="group" aria-label="Directory view">
+        <Button variant={view === 'list' ? 'primary' : 'outline'} size="sm" onClick={() => setView('list')}>
+          List
+        </Button>
+        <Button variant={view === 'map' ? 'primary' : 'outline'} size="sm" onClick={() => setView('map')}>
+          Map
+        </Button>
+      </div>
+
+      {view === 'map' ? (
+        <RelationshipMap
+          people={people ?? []}
+          relationships={relationships ?? []}
+          places={places ?? []}
+          vampireName={activeChronicle.vampireName}
+        />
+      ) : (
+        <>
       <div role="tablist" aria-label="Directory" className="mb-4 flex gap-1 border-b border-ink/15 dark:border-parchment/15">
         <Link
           role="tab"
@@ -210,6 +234,8 @@ export default function PeoplePlaces() {
           ? `${pluralize(filteredPeople.length, 'person')} shown. Status is free text — Alive, Dead, Missing, Unknown, Undead, or your own wording.`
           : `${pluralize(filteredPlaces.length, 'place')} shown.`}
       </p>
+        </>
+      )}
 
       <Modal open={personFormOpen} onClose={() => setPersonFormOpen(false)} title="Add a person">
         <form onSubmit={(e) => void submitPerson(e)} className="space-y-4">

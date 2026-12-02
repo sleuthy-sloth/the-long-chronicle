@@ -29,6 +29,9 @@ const Utilities = lazy(() => import('./pages/Utilities'))
 const PromptLog = lazy(() => import('./pages/PromptLog'))
 const Review = lazy(() => import('./pages/Review'))
 const Snapshots = lazy(() => import('./pages/Snapshots'))
+const Search = lazy(() => import('./pages/Search'))
+const Tags = lazy(() => import('./pages/Tags'))
+const Stats = lazy(() => import('./pages/Stats'))
 
 /** Placeholder for routes whose stream has not landed a page yet. */
 export function ComingSoon({ title, description }: { title: string; description: string }) {
@@ -164,6 +167,9 @@ export default function App() {
           <Route path="prompts" element={<PromptLog />} />
           <Route path="archive" element={<Archive />} />
           <Route path="snapshots" element={<Snapshots />} />
+          <Route path="search" element={<Search />} />
+          <Route path="tags" element={<Tags />} />
+          <Route path="stats" element={<Stats />} />
           <Route path="settings" element={<Settings />} />
           <Route path="*" element={<NotFound />} />
         </Route>

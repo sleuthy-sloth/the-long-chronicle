@@ -41,7 +41,7 @@ export function formatAttachmentSize(sizeBytes: number): string {
 // --- base64 (pure helpers; btoa/atob exist in browsers and in Node) ---
 
 /** Bytes → base64, chunked so large files never blow the call stack. */
-function bytesToBase64(bytes: Uint8Array): string {
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = ''
   const CHUNK = 0x8000
   for (let i = 0; i < bytes.length; i += CHUNK) {
@@ -51,7 +51,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 /** base64 → bytes. Throws on malformed input — callers check isValidBase64 first. */
-function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
+export function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
   const binary = atob(value)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)

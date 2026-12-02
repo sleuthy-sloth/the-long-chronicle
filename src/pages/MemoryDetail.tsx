@@ -15,9 +15,11 @@ import {
   listMemoryVersions,
   loseMemory,
   restoreMemory,
+  updateMemory,
   MEMORY_STATUS_META,
 } from '../lib/memories'
 import MemoryLossDialog, { type MemoryChangeInput } from '../components/MemoryLossDialog'
+import TagInput from '../components/TagInput'
 import { keepInDiary } from '../lib/diary'
 import AttachmentList from '../components/AttachmentList'
 
@@ -75,8 +77,19 @@ export default function MemoryDetail() {
     }
   }
 
-  async function handleDialogConfirm(input: MemoryChangeInput) {
-    if (!memory || !dialogMode) return
+  async function handleTags(tags: string[]) {
+    if (!memory) return
+    setError(null)
+    try {
+      await updateMemory(memory.id, { tags })
+      setNotice('Tags updated.')
+      await reload()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save tags.')
+    }
+  }
+
+  async function handleDialogConfirm(input: MemoryChangeInput) {    if (!memory || !dialogMode) return
     const mode = dialogMode
     setDialogMode(null)
     if (mode === 'lose') {
@@ -207,15 +220,9 @@ export default function MemoryDetail() {
         </section>
       )}
 
-      {memory.tags.length > 0 && (
-        <section aria-label="Tags" className="mt-5">
-          <ul className="flex flex-wrap gap-1.5">
-            {memory.tags.map((t) => (
-              <li key={t} className="rounded-full bg-parchment-deep px-2 py-0.5 text-xs dark:bg-charcoal-panel">{t}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section aria-label="Tags" className="mt-5">
+        <TagInput value={memory.tags} onChange={(tags) => void handleTags(tags)} />
+      </section>
 
       <dl className="mt-5 grid gap-2 text-sm sm:grid-cols-2">
         <div><dt className="font-semibold">Era it happened</dt><dd>{memory.occurredEra ?? '—'}</dd></div>

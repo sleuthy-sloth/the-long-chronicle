@@ -36,9 +36,11 @@ import {
   type ChronicleData,
   type ChronicleDbLike,
   type ChronicleExport,
+  type PortraitExport,
   type TableName,
 } from './export'
 import { attachmentFromExport, isValidBase64 } from './attachments'
+import { portraitFromExport } from './portraits'
 import { remapChronicleAsNew } from './remap'
 
 export class ImportError extends Error {
@@ -200,6 +202,7 @@ const personSchema = baseSchema.extend({
   wants: optionalText,
   status: z.string(),
   notes: optionalText,
+  tags: z.array(z.string()).default([]),
   memoryIds: z.array(z.string()).default([]),
   journalEntryIds: z.array(z.string()).default([]),
 }).passthrough()
@@ -278,6 +281,26 @@ const attachmentExportSchema = z.object({
   updatedAt: z.string(),
 }).passthrough()
 
+/**
+ * One portrait as it appears in a backup. Validated per-row in
+ * parseImportFile (see below) — a single corrupt portrait must not kill
+ * the whole import — so this schema is NOT part of chronicleExportSchema.
+ */
+const portraitExportSchema = z.object({
+  id: idSchema,
+  chronicleId: idSchema,
+  subjectType: z.enum(['chronicle', 'person', 'snapshot']),
+  subjectId: idSchema,
+  fileName: z.string().min(1).max(255),
+  mimeType: z.string().min(1).max(200),
+  sizeBytes: z.number().int().min(0),
+  dataBase64: z.string().refine((v) => isValidBase64(v), 'file data is not valid base64'),
+  focalX: z.number().min(0).max(1).default(0.5),
+  focalY: z.number().min(0).max(1).default(0.5),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+}).passthrough()
+
 const endingSchema = baseSchema.extend({
   finalEra: z.string(),
   finalAge: z.number().optional(),
@@ -315,6 +338,8 @@ export const chronicleExportSchema = z.object({
   // Accepted as-is here and validated per-row in parseImportFile: one corrupt
   // attachment must not fail the whole backup (see attachmentExportSchema).
   attachments: z.array(z.unknown()).default([]),
+  // Same treatment as attachments: validated per-row in parseImportFile.
+  portraits: z.array(z.unknown()).default([]),
   ending: endingSchema.nullable().default(null),
   settings: z
     .object({
@@ -397,6 +422,36 @@ export function parseImportFile(text: string): ChronicleExport {
   }
   data.attachments = validAttachments
   if (skippedAttachments.length > 0) data.skippedAttachments = skippedAttachments
+  // Portraits are validated one row at a time, exactly like attachments: a
+  // corrupt image is dropped and reported, and the rest still imports.
+  const rawPortraits = Array.isArray(obj.portraits) ? obj.portraits : []
+  const validPortraits: PortraitExport[] = []
+  const skippedPortraits: { fileName: string; reason: string }[] = []
+  for (const row of rawPortraits) {
+    const parsed = portraitExportSchema.safeParse(row)
+    if (parsed.success) {
+      validPortraits.push(parsed.data)
+    } else {
+      const fileName =
+        row !== null &&
+        typeof row === 'object' &&
+        typeof (row as Record<string, unknown>).fileName === 'string'
+          ? ((row as Record<string, unknown>).fileName as string)
+          : '(unnamed portrait)'
+      skippedPortraits.push({
+        fileName,
+        reason: parsed.error.issues
+          .slice(0, 2)
+          .map((issue) => {
+            const path = issue.path.length ? issue.path.join('.') : '(portrait)'
+            return `${path}: ${issue.message}`
+          })
+          .join('; '),
+      })
+    }
+  }
+  data.portraits = validPortraits
+  if (skippedPortraits.length > 0) data.skippedPortraits = skippedPortraits
   return data
 }
 
@@ -434,6 +489,7 @@ const COUNT_TABLES: { key: keyof ChronicleData; table: TableName; label: string 
   { key: 'promptNotes', table: 'promptNotes', label: 'Prompt notes' },
   { key: 'quickNotes', table: 'quickNotes', label: 'Quick notes' },
   { key: 'attachments', table: 'attachments', label: 'Attachments' },
+  { key: 'portraits', table: 'portraits', label: 'Portraits' },
 ]
 
 function countRecords(data: ChronicleExport): Record<string, number> {
@@ -458,6 +514,11 @@ export async function previewImport(
   if (data.skippedAttachments?.length) {
     warnings.push(
       `${data.skippedAttachments.length} attachment(s) in this backup had corrupt file data and will be skipped (${data.skippedAttachments.map((s) => s.fileName).join(', ')}). The rest of the chronicle still imports.`,
+    )
+  }
+  if (data.skippedPortraits?.length) {
+    warnings.push(
+      `${data.skippedPortraits.length} portrait(s) in this backup had corrupt file data and will be skipped (${data.skippedPortraits.map((s) => s.fileName).join(', ')}). The rest of the chronicle still imports.`,
     )
   }
   if (db) {
@@ -511,7 +572,7 @@ async function deleteChronicleRecords(db: ChronicleDbLike, chronicleId: ID): Pro
   for (const table of [
     'skills', 'resources', 'stateChanges', 'memories', 'memoryVersions',
     'journalEntries', 'drafts', 'timelineEvents', 'people', 'relationships',
-    'places', 'threads', 'recaps', 'diceRolls', 'promptNotes', 'quickNotes', 'experiences', 'marks', 'attachments', 'endings',
+    'places', 'threads', 'recaps', 'diceRolls', 'promptNotes', 'quickNotes', 'experiences', 'marks', 'attachments', 'portraits', 'endings',
   ] as TableName[]) {
     const rows = await db.table<{ id: ID; chronicleId: ID }>(table).toArray()
     const doomed = rows.filter((r) => r.chronicleId === chronicleId).map((r) => r.id)
@@ -575,6 +636,9 @@ export async function applyImport(
     if (clone.attachments.length > 0) {
       await putAll(db, 'attachments', await Promise.all(clone.attachments.map(attachmentFromExport)))
     }
+    if ((clone.portraits ?? []).length > 0) {
+      await putAll(db, 'portraits', await Promise.all(clone.portraits.map(portraitFromExport)))
+    }
     if (clone.ending) await putAll(db, 'endings', [clone.ending])
     return { chronicleId: clone.chronicle.id, chronicleTitle: clone.chronicle.title, mode, counts }
   }
@@ -584,6 +648,11 @@ export async function applyImport(
   if (rows.attachments && rows.attachments.length > 0) {
     rows.attachments = await Promise.all(
       rows.attachments.map((row) => attachmentFromExport(row as AttachmentExport)),
+    )
+  }
+  if (rows.portraits && rows.portraits.length > 0) {
+    rows.portraits = await Promise.all(
+      rows.portraits.map((row) => portraitFromExport(row as PortraitExport)),
     )
   }
   // Same-title collision: keep both chronicles distinguishable.

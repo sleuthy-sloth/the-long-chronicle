@@ -17,6 +17,13 @@
 //   creates their first chronicle. (Copyright boundary: no rulebook content,
 //   prompt tables, or example text is bundled anywhere in this app.)
 //
+// ## v5 (character portraits + person tags)
+// - New table: `portraits` (one portrait per subject — chronicle, person, or
+//   snapshot — with a focal point for the preview crop). Starts empty.
+// - `people.tags` (string[]; v4 rows get [] via the v5 `.upgrade()` below).
+//   Adding a non-indexed field needs no store change, so the upgrade only
+//   backfills the default; all v4 records are preserved.
+//
 // ## v1 → v2 (seven-features round)
 // - New tables: `characterSnapshots`, `attachments`.
 // - `memories.lastReviewedAt` (ISO timestamp | null; v1 rows get null) and
@@ -36,12 +43,14 @@ import {
   characterStateChangeSchema,
   chronicleSchema,
   markSchema,
+  portraitSchema,
   resourceSchema,
   skillSchema,
 } from './validation'
-import type { ChronicleData, TableName as ExportTableName } from '../lib/export'
+import type { ChronicleData, PortraitExport, TableName as ExportTableName } from '../lib/export'
 import type { AttachmentExport } from '../lib/export'
 import { attachmentFromExport, attachmentToExport } from '../lib/attachments'
+import { portraitFromExport, portraitToExport } from '../lib/portraits'
 import { remapChronicleAsNew } from '../lib/remap'
 import type {
   AppSettings,
@@ -60,6 +69,7 @@ import type {
   MemoryVersion,
   Person,
   Place,
+  Portrait,
   PromptNote,
   QuickNote,
   Recap,
@@ -72,7 +82,7 @@ import type {
 import { newId, nowIso } from './types'
 
 export const DB_NAME = 'long-chronicle'
-export const DB_VERSION = 4
+export const DB_VERSION = 5
 /** The single settings row id. */
 export const SETTINGS_ID = 'settings'
 
@@ -105,6 +115,7 @@ export class ChronicleDB extends Dexie {
   endings!: Table<Ending, string>
   characterSnapshots!: Table<CharacterSnapshot, string>
   attachments!: Table<Attachment, string>
+  portraits!: Table<Portrait, string>
   experiences!: Table<Experience, string>
   marks!: Table<Mark, string>
   settings!: Table<AppSettings, string>
@@ -256,6 +267,44 @@ export class ChronicleDB extends Dexie {
       marks: 'id, chronicleId, name, createdAt',
       settings: 'id',
     })
+    // v5: new table `portraits`; backfill `tags: []` on people rows written
+    // before tags existed. The portraits table starts empty — nothing else
+    // is rewritten.
+    this.version(5)
+      .stores({
+        chronicles: 'id, chronicleId, status, updatedAt',
+        skills: 'id, chronicleId, name, updatedAt',
+        resources: 'id, chronicleId, name, updatedAt',
+        characterStateChanges: 'id, chronicleId, journalEntryId, kind, recordId, createdAt',
+        memories: 'id, chronicleId, code, status, updatedAt',
+        memoryVersions: 'id, chronicleId, memoryId, version, createdAt',
+        journalEntries: 'id, chronicleId, number, pinned, draft, updatedAt',
+        journalEntryDrafts: 'id, chronicleId, entryId, updatedAt',
+        timelineEvents: 'id, chronicleId, type, sourceId, createdAt',
+        people: 'id, chronicleId, name, updatedAt',
+        relationships: 'id, chronicleId, personId, createdAt',
+        places: 'id, chronicleId, name, updatedAt',
+        storyThreads: 'id, chronicleId, status, updatedAt',
+        recaps: 'id, chronicleId, createdAt',
+        diceRolls: 'id, chronicleId, createdAt',
+        promptNotes: 'id, chronicleId, journalEntryId, createdAt',
+        quickNotes: 'id, chronicleId, createdAt',
+        endings: 'id, chronicleId, createdAt',
+        characterSnapshots: 'id, chronicleId, createdAt',
+        attachments: 'id, chronicleId, recordType, recordId, createdAt',
+        experiences: 'id, chronicleId, memoryId, order, createdAt',
+        marks: 'id, chronicleId, name, createdAt',
+        portraits: 'id, chronicleId, subjectType, subjectId, createdAt',
+        settings: 'id',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('people')
+          .toCollection()
+          .modify((p: Record<string, unknown>) => {
+            if (p.tags === undefined) p.tags = []
+          })
+      })
   }
 }
 
@@ -423,12 +472,18 @@ export async function duplicateChronicle(id: string): Promise<Chronicle> {
     // Backup shape (bytes as base64) — remap works on JSON-safe rows, and the
     // copy is decoded back to Blobs before writing, below.
     attachments: await Promise.all((await byChronicle(db.attachments)).map(attachmentToExport)),
+    portraits: await Promise.all((await byChronicle(db.portraits)).map(portraitToExport)),
     ending: (await byChronicle(db.endings))[0] ?? null,
   }
   const { chronicle, rows } = remapChronicleAsNew(data)
   if (rows.attachments && rows.attachments.length > 0) {
     rows.attachments = await Promise.all(
       rows.attachments.map((row) => attachmentFromExport(row as AttachmentExport)),
+    )
+  }
+  if (rows.portraits && rows.portraits.length > 0) {
+    rows.portraits = await Promise.all(
+      rows.portraits.map((row) => portraitFromExport(row as PortraitExport)),
     )
   }
   const now = nowIso()
@@ -481,6 +536,7 @@ const CHRONICLE_CHILD_TABLES = [
   'endings',
   'characterSnapshots',
   'attachments',
+  'portraits',
 ] as const
 
 /**

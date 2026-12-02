@@ -20,7 +20,7 @@ function person(name: string, over: Partial<Person> = {}): Person {
   const t = nowIso()
   return {
     id: newId(), chronicleId: CHRONICLE, name, status: 'Alive',
-    memoryIds: [], journalEntryIds: [], createdAt: t, updatedAt: t, ...over,
+    tags: [], memoryIds: [], journalEntryIds: [], createdAt: t, updatedAt: t, ...over,
   }
 }
 

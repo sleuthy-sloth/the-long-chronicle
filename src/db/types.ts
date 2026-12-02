@@ -49,6 +49,8 @@ export interface TimelineEvent extends Base {
 export interface Person extends Base {
   name: string; description?: string; firstAppearance?: string; lastKnownEra?: string
   relationship?: string; wants?: string; status: string; notes?: string
+  /** Free-form labels for grouping and finding people (v5; older rows get []). */
+  tags: string[]
   memoryIds: string[]; journalEntryIds: string[]
   forgotten?: boolean; forgottenReason?: string
 }
@@ -79,6 +81,15 @@ export interface CharacterSnapshot extends Base {
 export interface Attachment extends Base {
   recordType: 'memory' | 'journalEntry' | 'person' | 'place'
   recordId: string; fileName: string; mimeType: string; sizeBytes: number; data: Blob
+}
+/** One portrait image for a chronicle, a person, or a snapshot (v5). The image bytes live in IndexedDB as a Blob, downscaled to at most 1024px on its longest side. One portrait per subject — setting one replaces any existing portrait for that subject. */
+export type PortraitSubjectType = 'chronicle' | 'person' | 'snapshot'
+export interface Portrait extends Base {
+  subjectType: PortraitSubjectType
+  subjectId: string; fileName: string; mimeType: string; sizeBytes: number; data: Blob
+  /** Focal point of the portrait as fractions of the image (0–1); the preview centres on it. */
+  focalX: number
+  focalY: number
 }
 export interface Experience extends Base {
   memoryId: string

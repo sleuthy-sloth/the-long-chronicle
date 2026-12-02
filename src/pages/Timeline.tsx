@@ -14,6 +14,7 @@ import { listMemories } from '../lib/memories'
 import { listPeople, listPlaces } from '../lib/people'
 import { useAppStore } from '../state/store'
 import { Badge, Button, EmptyState, Field, Input, Modal, Select, Textarea } from '../components/ui'
+import TimelineChart from '../components/TimelineChart'
 import { useLiveList } from '../lib/live'
 import {
   deriveTimelineEvents,
@@ -69,6 +70,7 @@ export default function Timeline() {
   const [people, setPeople] = useState<Array<{ id: string; name: string }>>([])
   const [places, setPlaces] = useState<Array<{ id: string; name: string }>>([])
   const [typeFilter, setTypeFilter] = useState<EventTypeFilter>('all')
+  const [view, setView] = useState<'list' | 'chart'>('list')
   const [eraQuery, setEraQuery] = useState('')
   const [personFilter, setPersonFilter] = useState('')
   const [formOpen, setFormOpen] = useState(false)
@@ -185,6 +187,14 @@ export default function Timeline() {
       </div>
 
       <div className="mb-5 flex flex-wrap gap-3">
+        <div className="flex items-end gap-1" role="group" aria-label="Timeline view">
+          <Button variant={view === 'list' ? 'primary' : 'outline'} size="sm" onClick={() => setView('list')}>
+            List
+          </Button>
+          <Button variant={view === 'chart' ? 'primary' : 'outline'} size="sm" onClick={() => setView('chart')}>
+            Chart
+          </Button>
+        </div>
         <Field label="Type" htmlFor="timeline-type">
           <Select id="timeline-type" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as EventTypeFilter)} className="w-44">
             {EVENT_TYPES.map((t) => (
@@ -215,7 +225,9 @@ export default function Timeline() {
         </p>
       )}
 
-      {events.length === 0 ? (
+      {view === 'chart' ? (
+        <TimelineChart events={events} />
+      ) : events.length === 0 ? (
         <EmptyState title="Nothing on the timeline yet">
           <p>Journal entries and memories will appear here as they are written. Or add a historical event — a war, a coronation, a plague year — to anchor the story.</p>
         </EmptyState>

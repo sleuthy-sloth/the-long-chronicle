@@ -74,6 +74,16 @@ export interface Attachment extends Base {
   recordType: 'memory' | 'journalEntry' | 'person' | 'place'
   recordId: string; fileName: string; mimeType: string; sizeBytes: number; data: Blob
 }
+export interface Experience extends Base {
+  memoryId: string
+  text: string
+  order: number
+  journalEntryId?: string | null
+  promptRef?: string
+  struck: boolean
+  struckAt?: string | null
+  struckReason?: string
+}
 export interface Ending extends Base { finalEra: string; finalAge?: number; finalLocation?: string; endingType?: string; whatLost?: string; whatEndured?: string; finalScene?: string; epilogue?: string }
 export interface AppSettings { id: string; theme: 'light' | 'dark' | 'system'; activeChronicleId?: string | null; lastExportAt?: string | null; editorFontSize?: number }
 export const newId = () => (typeof globalThis.crypto?.randomUUID === 'function' ? globalThis.crypto.randomUUID() : `id-${Date.now()}-${Math.random().toString(36).slice(2)}`)

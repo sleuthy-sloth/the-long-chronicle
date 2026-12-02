@@ -51,6 +51,7 @@ import type {
   ChronicleStatus,
   DiceRoll,
   Ending,
+  Experience,
   JournalEntry,
   JournalEntryDraft,
   Memory,
@@ -69,7 +70,7 @@ import type {
 import { newId, nowIso } from './types'
 
 export const DB_NAME = 'long-chronicle'
-export const DB_VERSION = 2
+export const DB_VERSION = 3
 /** The single settings row id. */
 export const SETTINGS_ID = 'settings'
 
@@ -102,6 +103,7 @@ export class ChronicleDB extends Dexie {
   endings!: Table<Ending, string>
   characterSnapshots!: Table<CharacterSnapshot, string>
   attachments!: Table<Attachment, string>
+  experiences!: Table<Experience, string>
   settings!: Table<AppSettings, string>
 
   constructor() {
@@ -167,6 +169,62 @@ export class ChronicleDB extends Dexie {
           .modify((p: Record<string, unknown>) => {
             if (p.used === undefined) p.used = false
           })
+      })
+    // v3: new table `experiences`. Seed each existing memory's text as
+    // Experience 1 (order 1) if the memory has no experiences yet, so old
+    // chronicles read right and lose nothing.
+    this.version(3)
+      .stores({
+        chronicles: 'id, chronicleId, status, updatedAt',
+        skills: 'id, chronicleId, name, updatedAt',
+        resources: 'id, chronicleId, name, updatedAt',
+        characterStateChanges: 'id, chronicleId, journalEntryId, kind, recordId, createdAt',
+        memories: 'id, chronicleId, code, status, updatedAt',
+        memoryVersions: 'id, chronicleId, memoryId, version, createdAt',
+        journalEntries: 'id, chronicleId, number, pinned, draft, updatedAt',
+        journalEntryDrafts: 'id, chronicleId, entryId, updatedAt',
+        timelineEvents: 'id, chronicleId, type, sourceId, createdAt',
+        people: 'id, chronicleId, name, updatedAt',
+        relationships: 'id, chronicleId, personId, createdAt',
+        places: 'id, chronicleId, name, updatedAt',
+        storyThreads: 'id, chronicleId, status, updatedAt',
+        recaps: 'id, chronicleId, createdAt',
+        diceRolls: 'id, chronicleId, createdAt',
+        promptNotes: 'id, chronicleId, journalEntryId, createdAt',
+        quickNotes: 'id, chronicleId, createdAt',
+        endings: 'id, chronicleId, createdAt',
+        characterSnapshots: 'id, chronicleId, createdAt',
+        attachments: 'id, chronicleId, recordType, recordId, createdAt',
+        experiences: 'id, chronicleId, memoryId, order, createdAt',
+        settings: 'id',
+      })
+      .upgrade(async (tx) => {
+        const memories = (await tx.table('memories').toArray()) as Memory[]
+        const existingExps = (await tx.table('experiences').toArray()) as Experience[]
+        const hasExp = new Set(existingExps.map((e) => e.memoryId))
+        const toInsert: Experience[] = []
+        for (const m of memories) {
+          if (hasExp.has(m.id)) continue
+          const text = (m.text ?? '').trim()
+          if (!text) continue
+          const struck = m.status === 'Lost'
+          toInsert.push({
+            id: newId(),
+            chronicleId: m.chronicleId,
+            memoryId: m.id,
+            text,
+            order: 1,
+            journalEntryId: m.journalEntryIds?.[0] ?? null,
+            struck,
+            struckAt: struck ? m.updatedAt : null,
+            struckReason: struck ? 'Memory lost' : undefined,
+            createdAt: m.createdAt,
+            updatedAt: m.updatedAt,
+          })
+        }
+        if (toInsert.length > 0) {
+          await tx.table('experiences').bulkPut(toInsert)
+        }
       })
   }
 }

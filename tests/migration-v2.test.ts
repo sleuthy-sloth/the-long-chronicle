@@ -78,9 +78,9 @@ async function seedV1(): Promise<{ chronicleId: string; memoryId: string; prompt
 }
 
 describe('schema v1 → v2 migration', () => {
-  it('declares version 2 in code and config', () => {
-    expect(DB_VERSION).toBe(2)
-    expect(APP.schemaVersion).toBe(2)
+  it('declares version >= 2 in code and config', () => {
+    expect(DB_VERSION).toBeGreaterThanOrEqual(2)
+    expect(APP.schemaVersion).toBeGreaterThanOrEqual(2)
   })
 
   it('preserves every v1 record and backfills the new fields', async () => {

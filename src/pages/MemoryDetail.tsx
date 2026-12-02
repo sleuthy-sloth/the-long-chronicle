@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { db } from '../lib/localDb'
-import type { JournalEntry, Memory, MemoryVersion, Person, Place } from '../db/types'
+import type { Experience, JournalEntry, Memory, MemoryVersion, Person, Place } from '../db/types'
+import {
+  addExperience,
+  listExperiences,
+  MAX_EXPERIENCES_PER_MEMORY,
+  strikeExperience,
+} from '../lib/experiences'
 import {
   alterMemory,
   archiveMemory,
@@ -17,6 +23,8 @@ import AttachmentList from '../components/AttachmentList'
 export default function MemoryDetail() {
   const { id } = useParams<{ id: string }>()
   const [memory, setMemory] = useState<Memory | null>(null)
+  const [experiences, setExperiences] = useState<Experience[]>([])
+  const [newExpText, setNewExpText] = useState('')
   const [versions, setVersions] = useState<MemoryVersion[]>([])
   const [people, setPeople] = useState<Person[]>([])
   const [places, setPlaces] = useState<Place[]>([])
@@ -35,12 +43,14 @@ export default function MemoryDetail() {
       return
     }
     setMemory(m)
-    const [vs, ps, pls, es] = await Promise.all([
+    const [exps, vs, ps, pls, es] = await Promise.all([
+      listExperiences(id),
       listMemoryVersions(id),
       db.people.where('id').anyOf(m.personIds).toArray(),
       db.places.where('id').anyOf(m.placeIds).toArray(),
       db.journalEntries.where('id').anyOf(m.journalEntryIds).toArray(),
     ])
+    setExperiences(exps)
     setVersions(vs)
     setPeople(ps)
     setPlaces(pls)
@@ -115,6 +125,79 @@ export default function MemoryDetail() {
       <article className="mt-5 whitespace-pre-wrap rounded-lg border border-gold/40 bg-parchment-card p-5 text-base leading-relaxed dark:border-gold/25 dark:bg-charcoal-card">
         {memory.text}
       </article>
+
+      <section aria-labelledby="experiences-heading" className="mt-5 rounded-lg border border-gold/40 bg-parchment-card p-4 dark:border-gold/25 dark:bg-charcoal-card">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 id="experiences-heading" className="font-serif text-xl">Experiences ({experiences.length}/{MAX_EXPERIENCES_PER_MEMORY})</h2>
+        </div>
+        {experiences.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-faint">No experiences recorded on this memory yet.</p>
+        ) : (
+          <ol className="mt-2 space-y-2">
+            {experiences.map((exp, idx) => (
+              <li key={exp.id} className="flex items-start justify-between gap-2 rounded border border-gold/25 px-3 py-2 text-sm">
+                <div className={exp.struck ? 'line-through text-ink-faint' : ''}>
+                  <span className="font-semibold mr-1.5">{idx + 1}.</span>
+                  <span>{exp.text}</span>
+                  {exp.struck && exp.struckReason && (
+                    <span className="ml-2 text-xs no-underline text-ink-faint">({exp.struckReason})</span>
+                  )}
+                </div>
+                {!exp.struck && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setError(null)
+                      try {
+                        await strikeExperience(exp.id, 'Struck by player')
+                        await reload()
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Could not strike experience.')
+                      }
+                    }}
+                    className="shrink-0 rounded border border-ink/25 px-2.5 py-1 text-xs font-semibold min-h-[36px]"
+                  >
+                    Strike
+                  </button>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+        {experiences.length < MAX_EXPERIENCES_PER_MEMORY && (
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!newExpText.trim()) return
+              setError(null)
+              try {
+                await addExperience(memory.id, { text: newExpText })
+                setNewExpText('')
+                await reload()
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Could not add experience.')
+              }
+            }}
+          >
+            <input
+              type="text"
+              value={newExpText}
+              onChange={(e) => setNewExpText(e.target.value)}
+              placeholder="Add experience..."
+              aria-label="New experience text"
+              className="flex-1 rounded border border-ink/25 bg-transparent px-3 py-2 text-sm min-h-[44px]"
+            />
+            <button
+              type="submit"
+              disabled={!newExpText.trim()}
+              className="rounded bg-oxblood px-4 py-2 text-sm font-semibold text-white min-h-[44px] disabled:opacity-40"
+            >
+              Add
+            </button>
+          </form>
+        )}
+      </section>
 
       {memory.notes && (
         <section aria-labelledby="why-it-matters" className="mt-5">

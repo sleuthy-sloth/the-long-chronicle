@@ -226,7 +226,7 @@ export default function Timeline() {
       )}
 
       {view === 'chart' ? (
-        <TimelineChart events={events} />
+        <TimelineChart events={events} people={people} places={places} />
       ) : events.length === 0 ? (
         <EmptyState title="Nothing on the timeline yet">
           <p>Journal entries and memories will appear here as they are written. Or add a historical event — a war, a coronation, a plague year — to anchor the story.</p>

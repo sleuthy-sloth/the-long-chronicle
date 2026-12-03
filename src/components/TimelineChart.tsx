@@ -27,6 +27,8 @@ const TYPE_COLORS: Record<TimelineEvent['type'], string> = {
 
 interface Props {
   events: readonly TimelineEvent[]
+  people?: readonly { id: string; name: string }[]
+  places?: readonly { id: string; name: string }[]
 }
 
 function SourceLink({ event }: { event: TimelineEvent }) {
@@ -47,7 +49,7 @@ function SourceLink({ event }: { event: TimelineEvent }) {
   return null
 }
 
-export default function TimelineChart({ events }: Props) {
+export default function TimelineChart({ events, people = [], places = [] }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
 
@@ -183,9 +185,23 @@ export default function TimelineChart({ events }: Props) {
           {selected.description && <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed">{selected.description}</p>}
           {(selected.personIds.length > 0 || selected.placeIds.length > 0) && (
             <p className="mt-2 text-xs text-ink-faint dark:text-parchment/50">
-              {selected.personIds.length > 0 && <>People linked: {selected.personIds.length}</>}
+              {selected.personIds.length > 0 && (
+                <>
+                  People:{' '}
+                  {selected.personIds
+                    .map((id) => people.find((p) => p.id === id)?.name ?? 'Unknown person')
+                    .join(', ')}
+                </>
+              )}
               {selected.personIds.length > 0 && selected.placeIds.length > 0 && ' · '}
-              {selected.placeIds.length > 0 && <>Places linked: {selected.placeIds.length}</>}
+              {selected.placeIds.length > 0 && (
+                <>
+                  Places:{' '}
+                  {selected.placeIds
+                    .map((id) => places.find((p) => p.id === id)?.name ?? 'Unknown place')
+                    .join(', ')}
+                </>
+              )}
             </p>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
